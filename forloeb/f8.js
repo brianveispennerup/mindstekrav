@@ -82,41 +82,39 @@ GENERATORS.F8 = [
       { c1: '#C0392B', c2: '#16A085', n1: 'Rød',     n2: 'Grøn'  },
     ];
     const cp = colorPairs[rnd(0, colorPairs.length - 1)];
-    const a  = (Math.random() > 0.5 ? 1 : -1) * rndF(0.1, 0.5, 2);
-    const b  = rndF(-2, 2, 1);
-    const c  = rndF(-4, 4, 1);
-    const fn  = x => a*x*x*x + b*x*x + c*x;
-    const dfn = x => 3*a*x*x + 2*b*x + c;
-    const xs  = linspace(-6, 6, 241);
+    const xs = linspace(-6, 6, 241);
+    // f(x) = a(x³ − 1,5(p+q)x² + 3pqx) har toppunkter/bundpunkter i x = p og x = q, og f'(x) = 3a(x−p)(x−q).
+    // Vi vælger kun kombinationer, hvor begge grafer fylder nogenlunde lige meget og ikke ligger oven i hinanden.
+    let a, p, q, fy, dy;
+    for (let tries = 0; tries < 500; tries++) {
+      a = (Math.random() > 0.5 ? 1 : -1) * rndF(0.15, 0.6, 2);
+      p = rnd(-8, 8) / 2; q = rnd(-8, 8) / 2;
+      if (Math.abs(p - q) < 2) continue;
+      fy = xs.map(x => a * (x * x * x - 1.5 * (p + q) * x * x + 3 * p * q * x));
+      dy = xs.map(x => 3 * a * (x - p) * (x - q));
+      const span = ys => Math.max(...ys) - Math.min(...ys);
+      const ratio = span(fy) / span(dy);
+      const apart = xs.reduce((s, _, i) => s + Math.abs(fy[i] - dy[i]), 0) / xs.length / Math.max(span(fy), span(dy));
+      if (ratio >= 0.5 && ratio <= 2 && apart >= 0.2) break;
+    }
     const fIsFirst = Math.random() > 0.5;
-    const fColor   = fIsFirst ? cp.c1 : cp.c2;
-    const dfColor  = fIsFirst ? cp.c2 : cp.c1;
-    const fName    = fIsFirst ? cp.n1 : cp.n2;
-    const dfName   = fIsFirst ? cp.n2 : cp.n1;
-    // To adskilte grafer over hinanden (hver med egen y-akse), i tilfældig rækkefølge
-    const fOnTop = Math.random() > 0.5;
-    const fy = xs.map(fn), dfy = xs.map(dfn);
-    const rangeOf = ys => { const lo = Math.min(...ys), hi = Math.max(...ys), p = (hi - lo) * 0.08 || 1; return [lo - p, hi + p]; };
-    const top = fOnTop ? { y: fy, color: fColor, name: fName } : { y: dfy, color: dfColor, name: dfName };
-    const bot = fOnTop ? { y: dfy, color: dfColor, name: dfName } : { y: fy, color: fColor, name: fName };
-    const t1 = { x: xs, y: top.y, mode: 'lines', line: { color: top.color, width: 3 }, xaxis: 'x', yaxis: 'y' };
-    const t2 = { x: xs, y: bot.y, mode: 'lines', line: { color: bot.color, width: 3 }, xaxis: 'x2', yaxis: 'y2' };
-    const axis = (rng, extra) => Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, niceGrid(rng[0], rng[1]), { range: rng, gridcolor: '#d5d5cb', autorange: false }, extra || {});
-    const topR = rangeOf(top.y), botR = rangeOf(bot.y);
-    const label = (p, yPaper) => ({ xref: 'paper', yref: 'paper', x: 0.01, y: yPaper, xanchor: 'left', yanchor: 'top', showarrow: false,
-      text: '<b>' + p.name + ' graf</b>', font: { color: p.color, size: 14 }, bgcolor: '#fff', bordercolor: p.color, borderwidth: 1, borderpad: 3 });
+    const fColor = fIsFirst ? cp.c1 : cp.c2, dfColor = fIsFirst ? cp.c2 : cp.c1;
+    const fName  = fIsFirst ? cp.n1 : cp.n2, dfName  = fIsFirst ? cp.n2 : cp.n1;
+    const t1 = { x: xs, y: fy, mode: 'lines', line: { color: fColor,  width: 3 }, name: fName };
+    const t2 = { x: xs, y: dy, mode: 'lines', line: { color: dfColor, width: 3 }, name: dfName };
+    const all = [...fy, ...dy], lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.08;
+    const yr = [lo - pad, hi + pad];
     const layout = Object.assign({}, PLOTLY_LAYOUT_BASE, {
-      height: 560, showlegend: false, dragmode: false, margin: { l: 55, r: 20, t: 15, b: 40 },
-      xaxis: axis([-6, 6], { domain: [0, 1], anchor: 'y' }),
-      yaxis: Object.assign(axis(topR), { domain: [0.56, 1], anchor: 'x' }),
-      xaxis2: axis([-6, 6], { domain: [0, 1], anchor: 'y2' }),
-      yaxis2: Object.assign(axis(botR), { domain: [0, 0.44], anchor: 'x2' }),
-      annotations: [label(top, 0.99), label(bot, 0.43)]
+      height: 380, showlegend: true, dragmode: false,
+      margin: { l: 50, r: 20, t: 46, b: 50 },
+      legend: { orientation: 'h', x: 0, y: 1.0, yanchor: 'bottom', font: { size: 14 } },
+      xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, { gridcolor: '#d5d5cb' }, niceGrid(-6, 6), { range: [-6, 6], autorange: false }),
+      yaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.yaxis, { gridcolor: '#d5d5cb' }, niceGrid(yr[0], yr[1]), { range: yr, autorange: false })
     });
     return {
       type: "mc2",
-      text: `Nedenfor ser du to grafer. Den ene er grafen for en funktion f(x), og den anden er grafen for den afledte funktion f'(x).\nForklar hvilken graf der hører til f(x) og hvilken graf der hører til f'(x).`,
-      graph: makePlotSpec([t1, t2], layout),
+      text: `Nedenfor ser du to grafer i samme koordinatsystem. Den ene er grafen for en funktion f(x), og den anden er grafen for den afledte funktion f'(x).\nForklar hvilken graf der hører til f(x) og hvilken graf der hører til f'(x).`,
+      graph: makePlotSpec(Math.random() > 0.5 ? [t1, t2] : [t2, t1], layout) /* tilfældig rækkefølge, så legenden ikke afslører f */,
       questions: [
         { label: "f(x) er",  options: [cp.n1 + " graf", cp.n2 + " graf"], correct: fIsFirst ? 0 : 1, explanation: `f(x) er den ${fName.toLowerCase()} graf.`  },
         { label: "f'(x) er", options: [cp.n1 + " graf", cp.n2 + " graf"], correct: fIsFirst ? 1 : 0, explanation: `f'(x) er den ${dfName.toLowerCase()} graf.` }

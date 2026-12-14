@@ -280,15 +280,16 @@ t('F2[3] Kvartilsæt: Q1 ≤ m ≤ Q3 inden for grafens x-område, tolerance ska
   ok(Q1 <= m && m <= Q3 && Q1 >= lo && Q3 <= hi, q.answers.join()); eq(q.accept_tolerance, Math.max(1, Math.round((hi - lo) / 25)));
   ok(q.graph.layout.xaxis.range[0] <= lo && q.graph.layout.xaxis.range[1] >= hi);
 }));
-t('F8[1] to adskilte grafer: egne y-akser, navngivne, f\' er afledt af f', () => { const tops = new Set(); many(RUNS, () => {
-  const q = G.F8[1](); const L = q.graph.layout; ok(L.yaxis2 && L.xaxis2); eq(q.graph.traces.length, 2); eq(q.graph.traces[0].yaxis, 'y'); eq(q.graph.traces[1].yaxis, 'y2'); ok(L.height >= 500);
-  const nm = L.annotations.map(a => a.text.replace(/<\/?b>/g, '').replace(' graf', '')); eq(new Set(nm).size, 2);
-  q.questions.forEach(qq => qq.options.forEach(o => ok(nm.includes(o.replace(' graf', '')), o + ' ∉ ' + nm)));
-  const fName = q.questions[0].options[q.questions[0].correct].replace(' graf', ''); const fi = nm.indexOf(fName); tops.add(fi);
-  const f = q.graph.traces[fi], d = q.graph.traces[1 - fi]; const h = f.x[1] - f.x[0];
-  for (let i = 20; i < f.x.length - 20; i += 20) { const num = (f.y[i + 1] - f.y[i - 1]) / (2 * h); ok(Math.abs(num - d.y[i]) < 0.02 * (1 + Math.abs(d.y[i])), 'f\' passer ikke'); }
-  const dName = q.questions[1].options[q.questions[1].correct].replace(' graf', ''); eq(nm.indexOf(dName), 1 - fi);
-}); eq(tops.size, 2, 'f ligger altid samme sted'); });
+t('F8[1] to grafer i ét koordinatsystem: f\' er afledt af f, begge fylder lige meget og ligger ikke oven i hinanden', () => { const firsts = new Set(); many(RUNS * 2, () => {
+  const q = G.F8[1](); const L = q.graph.layout; ok(!L.yaxis2 && !L.xaxis2, 'skal være ét vindue'); eq(q.graph.traces.length, 2); ok(L.showlegend);
+  const names = q.graph.traces.map(tr => tr.name); eq(new Set(names).size, 2); q.questions.forEach(qq => qq.options.forEach(o => ok(names.includes(o.replace(' graf', '')), o)));
+  const fName = q.questions[0].options[q.questions[0].correct].replace(' graf', ''); const fi = names.indexOf(fName); firsts.add(fi); const f = q.graph.traces[fi], d = q.graph.traces[1 - fi];
+  eq(names[1 - fi], q.questions[1].options[q.questions[1].correct].replace(' graf', ''));
+  const h = f.x[1] - f.x[0]; for (let i = 5; i < f.x.length - 5; i += 7) { const num = (f.y[i + 1] - f.y[i - 1]) / (2 * h); ok(Math.abs(num - d.y[i]) < 0.02 * (1 + Math.abs(d.y[i])), 'f\' passer ikke'); }
+  const span = ys => Math.max(...ys) - Math.min(...ys); const ratio = span(f.y) / span(d.y); ok(ratio >= 0.5 && ratio <= 2, 'ratio ' + ratio);
+  const apart = f.x.reduce((s, _, i) => s + Math.abs(f.y[i] - d.y[i]), 0) / f.x.length / Math.max(span(f.y), span(d.y)); ok(apart >= 0.2, 'for tæt: ' + apart);
+  ok(span(d.y) >= 15, 'for fladt: ' + span(d.y)); ok(L.yaxis.range[0] <= Math.min(...f.y, ...d.y) && L.yaxis.range[1] >= Math.max(...f.y, ...d.y)); ok(L.yaxis.dtick > 0 && L.yaxis.minor.dtick < L.yaxis.dtick); eq(L.legend.orientation, 'h'); ok(L.margin.t >= 40, 'legenden har ikke plads over grafen');
+}); eq(firsts.size, 2, 'f har altid samme farve'); });
 t('hæfte: "Tegn grafen" har rigtigt koordinatsystem (SVG med tal −5..5 og akser)', () => many(RUNS / 4, () => {
   h.ctx.__q = G.F1[1](); const html = call('haefteQuestionHTML(__q,null,1)'); ok(html.includes('<svg')); for (let i = -5; i <= 5; i++) ok(html.includes(`>${i}</text>`), 'mangler ' + i);
   ok(html.includes('>x</text>') && html.includes('>y</text>')); ok((html.match(/<line/g) || []).length >= 24); eq((html.match(/border-bottom:1px solid #999/g) || []).length, 3);
@@ -308,10 +309,10 @@ ta('gamle printPDF bruger nyt layout: 8 forløb, ingen "Klik", tabeller/SVG med'
   ok(out.includes('<th>Udfald</th>')); ok(!out.includes('Svar: ___________</p>') || true); ok(h.ctx.__plotCalls.length >= 5, 'grafer blev ikke renderet'); ok(out.includes('data:image/png'));
   eq(h.ctx.document.getElementById('print-title').textContent, 'Mindstekrav — Opgaver');
 });
-ta('printHaefte: graf-billeder med høj opløsning, stablede grafer bevarer højde', async () => {
+ta('printHaefte: graf-billeder med høj opløsning og passende højde', async () => {
   h.run('selected="F8"; openTyper(); typerAlle(false); toggleType(1); document.getElementById("haefte-antal").value="10"; document.getElementById("haefte-facit").checked=true');
   h.ctx.__plotCalls.length = 0; await call('printHaefte()'); const out = h.ctx.document.getElementById('print-content').innerHTML;
-  ok(out.includes('Hvilken graf er f og f') && out.includes('>Facit<')); eq((out.match(/<img /g) || []).length, 10); ok(h.ctx.__plotCalls.every(c => c.layout.height >= 560 && c.layout.width === 640), 'højde/bredde');
+  ok(out.includes('Hvilken graf er f og f') && out.includes('>Facit<')); eq((out.match(/<img /g) || []).length, 10); ok(h.ctx.__plotCalls.every(c => c.layout.height >= 380 && c.layout.width === 640), 'højde/bredde');
   eq(h.ctx.document.getElementById('print-title').textContent, 'Mindstekrav — Øvehæfte');
 });
 ta('printHaefte: almindelige grafer får mindst 340 i højde', async () => {
