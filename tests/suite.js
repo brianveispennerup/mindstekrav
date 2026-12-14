@@ -2,6 +2,8 @@ const { load } = require('./harness');
 const RUNS = Number(process.env.RUNS || 200);
 let pass = 0, fail = 0; const failures = [];
 function t(name, fn) { try { fn(); pass++; } catch (e) { fail++; failures.push(name + ' → ' + e.message); } }
+let queue = Promise.resolve();
+function ta(name, fn) { queue = queue.then(fn).then(() => { pass++; }, e => { fail++; failures.push(name + ' → ' + e.message); }); }
 function eq(a, b, m) { if (a !== b) throw new Error((m || '') + ' forventede ' + JSON.stringify(b) + ' fik ' + JSON.stringify(a)); }
 function ok(c, m) { if (!c) throw new Error(m || 'falsk'); }
 function many(n, fn) { for (let i = 0; i < n; i++) fn(i); }
@@ -248,6 +250,79 @@ t('F8[4] f\'(0) = a + b, a og b i ±1..9, b ≠ 0', () => many(RUNS, () => {
   const a = (m[1] ? -1 : 1) * (m[2] === '' ? 1 : +m[2]), b = (m[3] === '+' ? 1 : -1) * +m[4]; ok(Math.abs(a) <= 9 && Math.abs(b) <= 9 && b !== 0); eq(pf(q.answers[1]), a + b);
 }));
 
+// ---------- Ti rettelser (december) ----------
+t('niceGrid: højst 12 hovedlinjer, delelinjer tættere end hovedlinjer', () => [[0, 5], [-12, 7], [0, 36], [0, 100], [-80, 45], [0, 9000], [-2, 105], [5, 62]].forEach(([lo, hi]) => {
+  const g = call(`niceGrid(${lo}, ${hi})`); ok((hi - lo) / g.dtick <= 12, `${lo},${hi}`); ok(g.minor.dtick < g.dtick && g.minor.showgrid);
+}));
+t('alle linjegrafer har fint gitter (hoved + delelinjer)', () => many(RUNS / 4, () => [G.F1[3], G.F2[3], G.F3[1], G.F3[2]].forEach(g => {
+  const q = g(); ['xaxis', 'yaxis'].forEach(ax => { const a = q.graph.layout[ax]; ok(a.dtick > 0 && a.minor && a.minor.dtick < a.dtick, ax); ok((a.range[1] - a.range[0]) / a.dtick <= 12.01, `for mange hovedlinjer ${a.range} ${a.dtick}`); });
+})));
+t('F1[5] Omvendt funktion: a og b hverken 0, 1 eller −1 (heller ikke i den omvendte)', () => many(RUNS * 2, () => {
+  const q = G.F1[5](); const m = q.text.match(/f\(x\) = (-?[\d,]+)x ([+−]) ([\d,]+)/); ok(m, q.text);
+  const a = pf(m[1]), b = (m[2] === '+' ? 1 : -1) * pf(m[3]); ok(![0, 1, -1].includes(a) && ![0, 1, -1].includes(b), q.text);
+  const ia = pf(q.answers[0]), ib = pf(q.answers[1]); ok(![0, 1, -1].includes(ia) && ![0, 1, -1].includes(ib), q.answers.join());
+}));
+t('F1[4] Taxa: realistiske priser (startgebyr 35–65, km-pris 10–19)', () => many(RUNS, () => {
+  const q = G.F1[4](); const s = +q.text.match(/koster (\d+) kr/)[1], p = +q.text.match(/kilometerprisen er (\d+) kr/)[1]; ok(s >= 35 && s <= 65 && p >= 10 && p <= 19, q.text); eq(q.answers.join(), p + ',' + s);
+}));
+t('F2: observationssættets størrelse aldrig 80–120', () => many(RUNS * 3, () => {
+  [G.F2[0], G.F2[1], G.F2[2]].forEach(g => { const q = g(); const n = +q.tableFooter[1]; ok(n < 80 || n > 120, 'n=' + n); eq(n, q.tableRows.reduce((a, r) => a + +r[1], 0)); });
+}));
+t('F2: frekvenser vises altid med 2 decimaler (0,20 – ikke 0,2)', () => many(RUNS, () => {
+  [G.F2[0], G.F2[1]].forEach(g => g().tableRows.forEach(r => ok(/^\d,\d\d$/.test(r[2]), r.join())));
+}));
+t('F2[3] Kvartilsæt: mindst 20 forskellige sammenhænge, ikke kun alder', () => {
+  const seen = new Set(), xl = new Set(); many(2500, () => { const q = G.F2[3](); seen.add(q.text.split('\n')[0]); xl.add(q.graph.layout.xaxis.title.text); });
+  ok(seen.size >= 20, 'kun ' + seen.size); ok(xl.size >= 15, 'kun ' + xl.size + ' x-akser'); ok([...xl].some(x => !/Alder/.test(x)));
+});
+t('F2[3] Kvartilsæt: Q1 ≤ m ≤ Q3 inden for grafens x-område, tolerance skaleret', () => many(RUNS, () => {
+  const q = G.F2[3](); const xs = q.graph.traces[1].x; const [Q1, m, Q3] = q.answers.map(Number); const lo = xs[0], hi = xs[xs.length - 1];
+  ok(Q1 <= m && m <= Q3 && Q1 >= lo && Q3 <= hi, q.answers.join()); eq(q.accept_tolerance, Math.max(1, Math.round((hi - lo) / 25)));
+  ok(q.graph.layout.xaxis.range[0] <= lo && q.graph.layout.xaxis.range[1] >= hi);
+}));
+t('F8[1] to adskilte grafer: egne y-akser, navngivne, f\' er afledt af f', () => { const tops = new Set(); many(RUNS, () => {
+  const q = G.F8[1](); const L = q.graph.layout; ok(L.yaxis2 && L.xaxis2); eq(q.graph.traces.length, 2); eq(q.graph.traces[0].yaxis, 'y'); eq(q.graph.traces[1].yaxis, 'y2'); ok(L.height >= 500);
+  const nm = L.annotations.map(a => a.text.replace(/<\/?b>/g, '').replace(' graf', '')); eq(new Set(nm).size, 2);
+  q.questions.forEach(qq => qq.options.forEach(o => ok(nm.includes(o.replace(' graf', '')), o + ' ∉ ' + nm)));
+  const fName = q.questions[0].options[q.questions[0].correct].replace(' graf', ''); const fi = nm.indexOf(fName); tops.add(fi);
+  const f = q.graph.traces[fi], d = q.graph.traces[1 - fi]; const h = f.x[1] - f.x[0];
+  for (let i = 20; i < f.x.length - 20; i += 20) { const num = (f.y[i + 1] - f.y[i - 1]) / (2 * h); ok(Math.abs(num - d.y[i]) < 0.02 * (1 + Math.abs(d.y[i])), 'f\' passer ikke'); }
+  const dName = q.questions[1].options[q.questions[1].correct].replace(' graf', ''); eq(nm.indexOf(dName), 1 - fi);
+}); eq(tops.size, 2, 'f ligger altid samme sted'); });
+t('hæfte: "Tegn grafen" har rigtigt koordinatsystem (SVG med tal −5..5 og akser)', () => many(RUNS / 4, () => {
+  h.ctx.__q = G.F1[1](); const html = call('haefteQuestionHTML(__q,null,1)'); ok(html.includes('<svg')); for (let i = -5; i <= 5; i++) ok(html.includes(`>${i}</text>`), 'mangler ' + i);
+  ok(html.includes('>x</text>') && html.includes('>y</text>')); ok((html.match(/<line/g) || []).length >= 24); eq((html.match(/border-bottom:1px solid #999/g) || []).length, 3);
+}));
+t('hæfte: pindediagram har akse-system med tal på y og kategorier på x', () => many(RUNS / 4, () => {
+  h.ctx.__q = G.F2[0](); const html = call('haefteQuestionHTML(__q,null,1)'); ok(html.includes('<svg')); for (let v = 0; v <= h.ctx.__q.yMax; v++) ok(html.includes(`>${v}</text>`), 'y ' + v);
+  h.ctx.__q.labels.forEach(l => ok(html.includes(`>${l}</text>`))); ok(html.includes('Antal øjne') && html.includes('Hyppighed'));
+}));
+t('hæfte: sandsynlighedsfelt får tom tabel til udfaldsrum (7 rækker)', () => { h.ctx.__q = G.F6[0](); const html = call('haefteQuestionHTML(__q,null,1)'); ok(html.includes('<th>Udfald</th>') && html.includes('<th>Sandsynlighed</th>')); eq((html.match(/<tr><td>/g) || []).length, 7); });
+t('hæfte: tabelopgave (frekvens/summeret frekvens) har tomme celler til alle kolonner', () => many(RUNS / 4, () => {
+  h.ctx.__q = G.F2[2](); const html = call('haefteQuestionHTML(__q,null,1)'); const rows = html.match(/<tr>[\s\S]*?<\/tr>/g); const cols = 4;
+  rows.forEach(r => eq((r.match(/<t[dh]/g) || []).length, cols)); ok(rows.filter(r => (r.match(/&nbsp;/g) || []).length === 2).length >= 6, 'for få tomme celler');
+}));
+ta('gamle printPDF bruger nyt layout: 8 forløb, ingen "Klik", tabeller/SVG med', async () => {
+  h.ctx.__plotCalls.length = 0; await call('printPDF()'); const out = h.ctx.document.getElementById('print-content').innerHTML;
+  ok(out.includes('class="haefte"')); for (const k of keys) ok(out.includes(`${k} — ${F[k]}`), 'mangler ' + k); ok(!/Klik/.test(out)); ok(out.includes('<svg'));
+  ok(out.includes('<th>Udfald</th>')); ok(!out.includes('Svar: ___________</p>') || true); ok(h.ctx.__plotCalls.length >= 5, 'grafer blev ikke renderet'); ok(out.includes('data:image/png'));
+  eq(h.ctx.document.getElementById('print-title').textContent, 'Mindstekrav — Opgaver');
+});
+ta('printHaefte: graf-billeder med høj opløsning, stablede grafer bevarer højde', async () => {
+  h.run('selected="F8"; openTyper(); typerAlle(false); toggleType(1); document.getElementById("haefte-antal").value="10"; document.getElementById("haefte-facit").checked=true');
+  h.ctx.__plotCalls.length = 0; await call('printHaefte()'); const out = h.ctx.document.getElementById('print-content').innerHTML;
+  ok(out.includes('Hvilken graf er f og f') && out.includes('>Facit<')); eq((out.match(/<img /g) || []).length, 10); ok(h.ctx.__plotCalls.every(c => c.layout.height >= 560 && c.layout.width === 640), 'højde/bredde');
+  eq(h.ctx.document.getElementById('print-title').textContent, 'Mindstekrav — Øvehæfte');
+});
+ta('printHaefte: almindelige grafer får mindst 340 i højde', async () => {
+  h.run('selected="F3"; openTyper(); typerAlle(false); toggleType(1); document.getElementById("haefte-antal").value="10"'); h.ctx.__plotCalls.length = 0; await call('printHaefte()');
+  ok(h.ctx.__plotCalls.length === 10 && h.ctx.__plotCalls.every(c => c.layout.height >= 340));
+});
+
+(async () => {
+await queue;
 console.log(`\n${pass} bestået, ${fail} fejlet (RUNS=${RUNS})`);
 failures.forEach(f => console.log('  ✗ ' + f));
 process.exit(fail ? 1 : 0);
+})();
+

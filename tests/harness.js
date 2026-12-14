@@ -4,7 +4,7 @@ const ROOT = process.env.ROOT || path.join(__dirname, '..');
 function makeEl(id) {
   const el = { id, style: {}, dataset: {}, children: [], _html: '', textContent: '', value: '', disabled: false, className: '',
     classList: { _s: new Set(), add(c){this._s.add(c)}, remove(c){this._s.delete(c)}, toggle(c,f){ if(f===undefined) f=!this._s.has(c); f?this._s.add(c):this._s.delete(c); return f }, contains(c){return this._s.has(c)} },
-    appendChild(c){ this.children.push(c); return c }, querySelectorAll(){ return [] }, querySelector(){ return null },
+    appendChild(c){ this.children.push(c); return c }, removeChild(c){ this.children = this.children.filter(x => x !== c); return c }, querySelectorAll(){ return [] }, querySelector(){ return null },
     addEventListener(){}, setAttribute(){}, getContext(){ return {} }, remove(){}, focus(){}, click(){},
     set innerHTML(v){ this._html = v; this.children = [] }, get innerHTML(){ return this._html },
     get lastChild(){ return this.children[this.children.length-1] || makeEl('x') } };
@@ -15,13 +15,14 @@ function load() {
   const blocks = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
   const els = {};
   const store = {};
-  const ctx = {
-    console, Math, JSON, Date, Set, Map, Array, Object, Number, String, parseFloat, parseInt, isNaN, isFinite, RegExp, Error, setTimeout: () => 0, clearTimeout(){},
+  const ctx0 = { __plotCalls: [] };
+  const ctx = Object.assign(ctx0, {
+    console, Math, JSON, Date, Set, Map, Array, Object, Number, String, parseFloat, parseInt, isNaN, isFinite, RegExp, Error, setTimeout: f => { Promise.resolve().then(f); return 0 }, clearTimeout(){},
     document: { getElementById: id => els[id] || (els[id] = makeEl(id)), createElement: t => makeEl(t), querySelectorAll: () => [], querySelector: () => null, addEventListener(){}, body: makeEl('body') },
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v) } },
-    math: require('mathjs'), Plotly: { newPlot(){}, react(){}, purge(){} },
+    math: require('mathjs'), Plotly: { newPlot: async (id, t, l) => { ctx0.__plotCalls.push({ id, layout: l }); }, toImage: async () => 'data:image/png;base64,AAAA', react(){}, purge(){} },
     window: {}, alert(){}, confirm: () => true, navigator: {},
-  };
+  });
   ctx.window = ctx; ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(blocks[0], ctx, { filename: 'script0' });

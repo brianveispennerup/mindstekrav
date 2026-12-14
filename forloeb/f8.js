@@ -87,35 +87,41 @@ GENERATORS.F8 = [
     const c  = rndF(-4, 4, 1);
     const fn  = x => a*x*x*x + b*x*x + c*x;
     const dfn = x => 3*a*x*x + 2*b*x + c;
-    const xs  = linspace(-100, 100, 5000);
+    const xs  = linspace(-6, 6, 241);
     const fIsFirst = Math.random() > 0.5;
     const fColor   = fIsFirst ? cp.c1 : cp.c2;
     const dfColor  = fIsFirst ? cp.c2 : cp.c1;
     const fName    = fIsFirst ? cp.n1 : cp.n2;
     const dfName   = fIsFirst ? cp.n2 : cp.n1;
-    const t1 = { x: xs, y: xs.map(fn),  mode: 'lines', line: { color: fColor,  width: 2.5 }, name: fIsFirst ? cp.n1 : cp.n2 };
-    const t2 = { x: xs, y: xs.map(dfn), mode: 'lines', line: { color: dfColor, width: 2.5 }, name: fIsFirst ? cp.n2 : cp.n1 };
-    const yVals = [...xs.map(fn), ...xs.map(dfn)];
-    const yMin  = Math.min(...yVals);
-    const yMax  = Math.max(...yVals);
-    // Beregn y-range kun for synligt x-interval [-6, 6]
-    const visibleYVals = xs.filter((_,i) => xs[i] >= -6 && xs[i] <= 6).flatMap(x => [fn(x), dfn(x)]);
-    const yMin6 = Math.min(...visibleYVals) * 1.1;
-    const yMax6 = Math.max(...visibleYVals) * 1.1;
+    // To adskilte grafer over hinanden (hver med egen y-akse), i tilfældig rækkefølge
+    const fOnTop = Math.random() > 0.5;
+    const fy = xs.map(fn), dfy = xs.map(dfn);
+    const rangeOf = ys => { const lo = Math.min(...ys), hi = Math.max(...ys), p = (hi - lo) * 0.08 || 1; return [lo - p, hi + p]; };
+    const top = fOnTop ? { y: fy, color: fColor, name: fName } : { y: dfy, color: dfColor, name: dfName };
+    const bot = fOnTop ? { y: dfy, color: dfColor, name: dfName } : { y: fy, color: fColor, name: fName };
+    const t1 = { x: xs, y: top.y, mode: 'lines', line: { color: top.color, width: 3 }, xaxis: 'x', yaxis: 'y' };
+    const t2 = { x: xs, y: bot.y, mode: 'lines', line: { color: bot.color, width: 3 }, xaxis: 'x2', yaxis: 'y2' };
+    const axis = (rng, extra) => Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, niceGrid(rng[0], rng[1]), { range: rng, gridcolor: '#d5d5cb', autorange: false }, extra || {});
+    const topR = rangeOf(top.y), botR = rangeOf(bot.y);
+    const label = (p, yPaper) => ({ xref: 'paper', yref: 'paper', x: 0.01, y: yPaper, xanchor: 'left', yanchor: 'top', showarrow: false,
+      text: '<b>' + p.name + ' graf</b>', font: { color: p.color, size: 14 }, bgcolor: '#fff', bordercolor: p.color, borderwidth: 1, borderpad: 3 });
     const layout = Object.assign({}, PLOTLY_LAYOUT_BASE, {
-      height: 320, showlegend: true, legend: { x: 0.02, y: 0.98 }, dragmode: 'pan',
-      xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, { range: [-6, 6], autorange: false }),
-      yaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.yaxis, { range: [yMin6, yMax6], autorange: false })
+      height: 560, showlegend: false, dragmode: false, margin: { l: 55, r: 20, t: 15, b: 40 },
+      xaxis: axis([-6, 6], { domain: [0, 1], anchor: 'y' }),
+      yaxis: Object.assign(axis(topR), { domain: [0.56, 1], anchor: 'x' }),
+      xaxis2: axis([-6, 6], { domain: [0, 1], anchor: 'y2' }),
+      yaxis2: Object.assign(axis(botR), { domain: [0, 0.44], anchor: 'x2' }),
+      annotations: [label(top, 0.99), label(bot, 0.43)]
     });
     return {
       type: "mc2",
-      text: `Nedenfor ser du grafen for en funktion f(x) og grafen for den afledte funktion f'(x).\nForklar hvilken graf der hører til f(x) og hvilken graf der hører til f'(x).`,
+      text: `Nedenfor ser du to grafer. Den ene er grafen for en funktion f(x), og den anden er grafen for den afledte funktion f'(x).\nForklar hvilken graf der hører til f(x) og hvilken graf der hører til f'(x).`,
       graph: makePlotSpec([t1, t2], layout),
       questions: [
         { label: "f(x) er",  options: [cp.n1 + " graf", cp.n2 + " graf"], correct: fIsFirst ? 0 : 1, explanation: `f(x) er den ${fName.toLowerCase()} graf.`  },
         { label: "f'(x) er", options: [cp.n1 + " graf", cp.n2 + " graf"], correct: fIsFirst ? 1 : 0, explanation: `f'(x) er den ${dfName.toLowerCase()} graf.` }
       ],
-      plotConfig: { responsive: true, displayModeBar: true, modeBarButtonsToRemove: ["toImage", "sendDataToCloud"], scrollZoom: true },
+      plotConfig: { responsive: true, displayModeBar: false, scrollZoom: false },
       link: "https://laerebogimatematik2hhx.systime.dk/?id=133",
       explanation: `f(x) er den ${fName.toLowerCase()} graf — den afledte er et grad lavere og skifter fortegn ved f's toppunkter/bundpunkter.`
     };

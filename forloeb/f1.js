@@ -113,7 +113,8 @@ GENERATORS.F1 = [
 
   // 5. Taxa tekstopgave
   () => {
-    const s = rnd(20, 60), p = rnd(8, 20);
+    // Realistiske danske taxapriser: startgebyr 35–65 kr., kilometerpris 10–19 kr. (310 varianter)
+    const s = rnd(35, 65), p = rnd(10, 19);
     return {
       type: "fields",
       text: `En taxatur koster ${s} kr. i startgebyr og kilometerprisen er ${p} kr.\nOpskriv en funktionsforskrift, der angiver den samlede pris for taxaturen som en funktion af antal kørte kilometer.`,
@@ -129,15 +130,18 @@ GENERATORS.F1 = [
 
   // 6. Omvendt funktion
   () => {
-    // 16 hældninger (hvis omvendte er "pæne" tal) × 17 skæringer = 272 varianter
-    const aVals = [-10, -5, -4, -2, -1, -0.5, -0.25, -0.2, 0.2, 0.25, 0.5, 1, 2, 4, 5, 10];
-    const a = aVals[rnd(0, aVals.length - 1)];
-    const k = rnd(-8, 8);
-    const bMult = Math.round(k * a * 10000) / 10000;
+    // a og b er hverken 0, 1 eller −1 (hverken i f eller i den omvendte funktion). Ca. 280 varianter.
+    const aVals = [-10, -5, -4, -2.5, -2, -0.5, -0.4, -0.25, -0.2, 0.2, 0.25, 0.4, 0.5, 2, 2.5, 4, 5, 10];
+    const kVals = [-9, -8, -7, -6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 7, 8, 9];
+    let a, k, bMult;
+    do {
+      a = aVals[rnd(0, aVals.length - 1)];
+      k = kVals[rnd(0, kVals.length - 1)];
+      bMult = Math.round(k * a * 10000) / 10000;
+    } while (Math.abs(bMult) === 1);
     const invA = Math.round(1 / a * 1000) / 1000;
-    const invB = -k + 0;
-    const aStr = a === 1 ? '' : a === -1 ? '-' : fmt(a);
-    const fStr = `f(x) = ${aStr}x ${bMult >= 0 ? '+ ' + fmt(bMult) : '− ' + fmt(Math.abs(bMult))}`;
+    const invB = -k;
+    const fStr = `f(x) = ${fmt(a)}x ${bMult >= 0 ? '+ ' + fmt(bMult) : '− ' + fmt(Math.abs(bMult))}`;
     const invAStr = fmt(invA);
     return {
       type: "fields",

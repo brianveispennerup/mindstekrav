@@ -304,10 +304,18 @@ const PLOTLY_LAYOUT_BASE = {
   showlegend: false, height: 280
 };
 function makePlotSpec(traces, layout) { return { traces, layout }; }
+// Fint gitter: hovedlinjer med tal (højst ca. 12) og tynde delelinjer imellem, så man kan aflæse præcist
+function niceGrid(lo, hi) {
+  const span = Math.abs(hi - lo) || 1;
+  const steps = [[0.5, 0.1], [1, 0.5], [2, 1], [5, 1], [10, 2], [20, 5], [50, 10], [100, 20], [200, 50], [500, 100], [1000, 200], [2000, 500], [5000, 1000], [10000, 2000]];
+  let pick = steps[steps.length - 1];
+  for (const st of steps) if (span / st[0] <= 12) { pick = st; break; }
+  return { dtick: pick[0], tick0: 0, minor: { dtick: pick[1], showgrid: true, gridcolor: '#efefe9', gridwidth: 1 } };
+}
 function plotLines(traces, xrange, yrange) {
   return makePlotSpec(traces, Object.assign({}, PLOTLY_LAYOUT_BASE, {
-    xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, { range: xrange }),
-    yaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.yaxis, { range: yrange })
+    xaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.xaxis, { gridcolor: '#d5d5cb' }, niceGrid(xrange[0], xrange[1]), { range: xrange }),
+    yaxis: Object.assign({}, PLOTLY_LAYOUT_BASE.yaxis, { gridcolor: '#d5d5cb' }, niceGrid(yrange[0], yrange[1]), { range: yrange })
   }));
 }
 function makeFuncTrace(fn, xMin, xMax, color) {
@@ -548,98 +556,40 @@ async function printPDF() {
   </div>`;
   document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
   document.getElementById("print-output").style.display = "block";
-  // Giv browseren tid til at rendere loading-beskeden
   await new Promise(r => setTimeout(r, 100));
-
-  // Skjult container til at rendere grafer i
-  let hiddenContainer = document.getElementById("pdf-graph-container");
-  if (!hiddenContainer) {
-    hiddenContainer = document.createElement("div");
-    hiddenContainer.id = "pdf-graph-container";
-    hiddenContainer.style.cssText = "position:absolute;left:-9999px;top:0;width:600px;";
-    document.body.appendChild(hiddenContainer);
-  }
-
-  content.innerHTML = "";
-  const sections = [];
-
+  const hidden = ensureGraphContainer();
+  let html = '<div class="haefte">';
   for (const [key, name] of Object.entries(FORLOEB)) {
     const gens = GENERATORS[key];
-    const opgaver = [];
+    let body = "", num = 0;
     for (let i = 0; i < gens.length; i++) {
       try {
-        const q = gens[i]();
-        if (!q) continue;
-        let imgSrc = null;
-        // Render graf til billede hvis opgaven har en
-        if (q.graph) {
-          try {
-            const plotId = 'pdfplot_' + key + '_' + i;
-            const div = document.createElement("div");
-            div.id = plotId;
-            div.style.width = "560px";
-            hiddenContainer.appendChild(div);
-            await Plotly.newPlot(plotId, q.graph.traces, Object.assign({}, q.graph.layout, { width: 560, height: 260 }), { staticPlot: true, displayModeBar: false });
-            imgSrc = await Plotly.toImage(plotId, { format: 'png', width: 560, height: 260 });
-            hiddenContainer.removeChild(div);
-          } catch(e) {}
-        }
-        opgaver.push({ q, imgSrc, num: i + 1 });
-      } catch(e) {}
+        const q = gens[i](); if (!q) continue; q._typeIdx = i; q._forloeb = key;
+        const imgSrc = await haefteGraphImage(q, "pdfplot_" + key + "_" + i, hidden);
+        body += haefteQuestionHTML(q, imgSrc, ++num);
+      } catch (e) { }
     }
-    sections.push({ key, name, opgaver });
+    html += `<div style="margin-bottom:1.5rem"><h2 style="font-size:16px;font-weight:700;color:#185FA5;border-bottom:1px solid #e0e0d8;padding-bottom:6px;margin-bottom:12px;">${esc(key)} — ${esc(name)}</h2>${body}</div>`;
   }
-
-  // Ryd skjult container
-  hiddenContainer.innerHTML = "";
-
-  // Byg HTML
-  sections.forEach(({ key, name, opgaver }) => {
-    const section = document.createElement("div");
-    section.className = "print-forloeb";
-    section.innerHTML = `<h2 style="font-size:16px;font-weight:700;color:#185FA5;border-bottom:1px solid #e0e0d8;padding-bottom:6px;margin-bottom:12px;">${key} — ${name}</h2>`;
-    opgaver.forEach(({ q, imgSrc, num }) => {
-      const qDiv = document.createElement("div");
-      qDiv.style.cssText = "margin-bottom:1.5rem;padding-left:1rem;";
-      const qText = document.createElement("p");
-      qText.style.cssText = "font-size:14px;color:#111;line-height:1.6;white-space:pre-line;margin-bottom:6px;";
-      qText.textContent = `${num}) ${q.text}`;
-      qDiv.appendChild(qText);
-      // Vis tabel hvis opgaven har en
-      if (q.tableHeaders) {
-        const tblWrap = document.createElement("div");
-        tblWrap.style.cssText = "overflow-x:auto;margin:6px 0;";
-        tblWrap.innerHTML = buildTableHTML(q.tableHeaders, q.tableRows, q.tableFooter);
-        qDiv.appendChild(tblWrap);
-      }
-      if (imgSrc) {
-        const img = document.createElement("img");
-        img.src = imgSrc;
-        img.style.cssText = "width:100%;max-width:560px;margin:6px 0;border:1px solid #e0e0d8;border-radius:4px;";
-        qDiv.appendChild(img);
-      }
-      // Svarlinje
-      const ansLine = document.createElement("div");
-      ansLine.style.cssText = "border-top:1px solid #f0f0ec;padding-top:4px;margin-top:4px;";
-      if (q.type === "mc" || q.type === "mc2") {
-        ansLine.innerHTML = q.options ? q.options.map((o, i) => `<p style="font-size:12px;color:#666;margin:2px 0;">☐ ${o}</p>`).join('') : '';
-      } else if (q.type === "draw" || q.type === "selvevaluering") {
-        const box = document.createElement("div");
-        box.style.cssText = "border:1px solid #ccc;border-radius:4px;height:70px;margin-top:4px;";
-        ansLine.appendChild(box);
-      } else if (q.type === "fields") {
-        const fieldStr = q.fields.map(f => `${f.prefix || ''} _____ ${f.suffix || ''}`).join("  ");
-        ansLine.innerHTML = `<p style="font-size:13px;color:#888;">${fieldStr}</p>`;
-      } else {
-        const pre = q.prefix ? q.prefix + " " : "";
-        const suf = q.suffix ? " " + q.suffix : "";
-        ansLine.innerHTML = `<p style="font-size:13px;color:#888;">Svar: ${pre}___________${suf}</p>`;
-      }
-      qDiv.appendChild(ansLine);
-      section.appendChild(qDiv);
-    });
-    content.appendChild(section);
-  });
+  hidden.innerHTML = "";
+  content.innerHTML = html + "</div>";
+}
+function ensureGraphContainer() {
+  let hidden = document.getElementById("pdf-graph-container");
+  if (!hidden) { hidden = document.createElement("div"); hidden.id = "pdf-graph-container"; hidden.style.cssText = "position:absolute;left:-9999px;top:0;width:700px;"; document.body.appendChild(hidden); }
+  return hidden;
+}
+// Graf → billede til udskrift (høj opløsning, finere gitter end på skærmen)
+async function haefteGraphImage(q, id, hidden) {
+  if (!q.graph) return null;
+  try {
+    const div = document.createElement("div"); div.id = id; div.style.width = "640px"; hidden.appendChild(div);
+    const h = Math.max(340, (q.graph.layout && q.graph.layout.height) || 0);
+    await Plotly.newPlot(id, q.graph.traces, Object.assign({}, q.graph.layout, { width: 640, height: h }), { staticPlot: true, displayModeBar: false });
+    const img = await Plotly.toImage(id, { format: "png", width: 640, height: h, scale: 2 });
+    hidden.removeChild(div);
+    return img;
+  } catch (e) { return null; }
 }
 
 // ---- Hæfte ----
@@ -671,6 +621,45 @@ function facitText(q) {
   return String(r);
 }
 function esc0(x) { return String(x == null ? "" : x); }
+function coordSVG(range, unit) {
+  const u = unit || 38, pad = 34, size = 2 * range * u + 2 * pad;
+  const X = v => pad + (v + range) * u, Y = v => pad + (range - v) * u;
+  let g = "";
+  for (let i = -range; i <= range; i++) {
+    g += `<line x1="${X(i)}" y1="${Y(-range)}" x2="${X(i)}" y2="${Y(range)}" stroke="#c9c9c0" stroke-width="1"/>`;
+    g += `<line x1="${X(-range)}" y1="${Y(i)}" x2="${X(range)}" y2="${Y(i)}" stroke="#c9c9c0" stroke-width="1"/>`;
+  }
+  g += `<line x1="${X(-range) - 8}" y1="${Y(0)}" x2="${X(range) + 14}" y2="${Y(0)}" stroke="#000" stroke-width="2"/>`;
+  g += `<line x1="${X(0)}" y1="${Y(-range) + 8}" x2="${X(0)}" y2="${Y(range) - 14}" stroke="#000" stroke-width="2"/>`;
+  g += `<polygon points="${X(range) + 16},${Y(0)} ${X(range) + 7},${Y(0) - 4} ${X(range) + 7},${Y(0) + 4}" fill="#000"/>`;
+  g += `<polygon points="${X(0)},${Y(range) - 16} ${X(0) - 4},${Y(range) - 7} ${X(0) + 4},${Y(range) - 7}" fill="#000"/>`;
+  for (let i = -range; i <= range; i++) {
+    if (i === 0) continue;
+    g += `<text x="${X(i)}" y="${Y(0) + 16}" font-size="12" text-anchor="middle" fill="#222">${i}</text>`;
+    g += `<text x="${X(0) - 7}" y="${Y(i) + 4}" font-size="12" text-anchor="end" fill="#222">${i}</text>`;
+  }
+  g += `<text x="${X(0) - 7}" y="${Y(0) + 16}" font-size="12" text-anchor="end" fill="#222">0</text>`;
+  g += `<text x="${X(range) + 10}" y="${Y(0) + 20}" font-size="14" font-style="italic" fill="#000">x</text>`;
+  g += `<text x="${X(0) + 8}" y="${Y(range) - 8}" font-size="14" font-style="italic" fill="#000">y</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" style="width:100%;max-width:${size}px;display:block;margin:6px 0;font-family:system-ui,sans-serif">${g}</svg>`;
+}
+function barGridSVG(labels, yMax, xTitle, yTitle) {
+  const W = 520, H = 330, L = 58, R = 16, T = 14, B = 52;
+  const pw = W - L - R, ph = H - T - B, n = labels.length, slot = pw / n;
+  const step = yMax <= 20 ? 1 : yMax <= 40 ? 2 : 5;
+  const Y = v => T + ph - v / yMax * ph;
+  let g = "";
+  for (let v = 0; v <= yMax; v += step) {
+    g += `<line x1="${L}" y1="${Y(v)}" x2="${L + pw}" y2="${Y(v)}" stroke="#c9c9c0" stroke-width="1"/>`;
+    g += `<text x="${L - 7}" y="${Y(v) + 4}" font-size="12" text-anchor="end" fill="#222">${v}</text>`;
+  }
+  for (let i = 0; i <= n; i++) g += `<line x1="${L + i * slot}" y1="${T}" x2="${L + i * slot}" y2="${T + ph}" stroke="#e3e3dc" stroke-width="1"/>`;
+  labels.forEach((l, i) => { g += `<text x="${L + (i + 0.5) * slot}" y="${T + ph + 18}" font-size="13" text-anchor="middle" fill="#222">${esc(l)}</text>`; });
+  g += `<line x1="${L}" y1="${T}" x2="${L}" y2="${T + ph}" stroke="#000" stroke-width="2"/><line x1="${L}" y1="${T + ph}" x2="${L + pw}" y2="${T + ph}" stroke="#000" stroke-width="2"/>`;
+  g += `<text x="${L + pw / 2}" y="${H - 8}" font-size="13" text-anchor="middle" fill="#000">${esc(xTitle || "")}</text>`;
+  g += `<text transform="rotate(-90 14 ${T + ph / 2})" x="14" y="${T + ph / 2}" font-size="13" text-anchor="middle" fill="#000">${esc(yTitle || "")}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;display:block;margin:6px 0;font-family:system-ui,sans-serif">${g}</svg>`;
+}
 function haefteSvarHTML(q) {
   const line = '<span style="display:inline-block;border-bottom:1px solid #999;min-width:80px;height:1em"></span>';
   const gridBox = h => `<div style="border:1px solid #bbb;height:${h}px;margin-top:6px;background-image:linear-gradient(#ddd 1px,transparent 1px),linear-gradient(90deg,#ddd 1px,transparent 1px);background-size:20px 20px;-webkit-print-color-adjust:exact;print-color-adjust:exact"></div>`;
@@ -680,11 +669,11 @@ function haefteSvarHTML(q) {
     case "mc": return q.options.map(o => `<p style="margin:3px 0">☐ ${esc(o)}</p>`).join("");
     case "mc2": return q.questions.map(qq => `<p style="margin:4px 0">${esc(qq.label)}: ` + qq.options.map(o => `☐ ${esc(o)}`).join("&nbsp;&nbsp;&nbsp;") + "</p>").join("");
     case "fields": return `<p style="margin:6px 0">` + q.fields.map(f => `${esc(f.prefix || "")} ${line} ${esc(f.suffix || "")}`).join("&nbsp;&nbsp; ") + "</p>";
-    case "draw": return gridBox(200);
-    case "pinde": return gridBox(160);
+    case "draw": return coordSVG(q.drawRange || 5) + `<p style="margin:8px 0 2px">Forklar betydningen af a og b:</p>` + [1, 2, 3].map(() => '<div style="border-bottom:1px solid #999;height:26px"></div>').join("");
+    case "pinde": return barGridSVG(q.labels, q.yMax || 20, (q.tableHeaders || [])[0], (q.tableHeaders || [])[1]);
     case "selvevaluering": return '<div style="border:1px solid #bbb;height:110px;margin-top:6px"></div>';
     case "nulpunkter": return `<p style="margin:6px 0">Nulpunkter: x = ${line} &nbsp;eller x = ${line}</p>`;
-    case "table-dynamic": return blankTable(["Udfald", "Sandsynlighed"], q.correctCount || 4);
+    case "table-dynamic": return blankTable(["Udfald", "Sandsynlighed"], 7);
     case "sandsynlighed": return `<p style="margin:6px 0">Manglende sandsynlighed: ${line}</p><p style="margin:6px 0">${esc(q.probQuestion || "")} = ${line}</p>`;
     case "monotoni": return `<p style="margin:6px 0">f'(x) = ${line}</p><p style="margin:6px 0">Monotoniforhold: ${line}</p>`;
     case "table": return "";
@@ -702,7 +691,7 @@ function haefteQuestionHTML(q, imgSrc, num) {
   } else if (q.tableHeaders) {
     h += buildTableHTML(q.tableHeaders, q.tableRows || [], q.tableFooter);
   }
-  if (imgSrc) h += `<img src="${imgSrc}" style="width:100%;max-width:560px;margin:6px 0;border:1px solid #e0e0d8;border-radius:4px">`;
+  if (imgSrc) h += `<img src="${imgSrc}" style="width:100%;max-width:640px;margin:6px 0;border:1px solid #e0e0d8;border-radius:4px">`;
   h += haefteSvarHTML(q);
   return h + "</div>";
 }
@@ -743,22 +732,9 @@ async function printHaefte() {
   document.getElementById("print-output").style.display = "block";
   await new Promise(r => setTimeout(r, 100));
   const qs = haefteQuestions(selected, idx, count);
-  let hidden = document.getElementById("pdf-graph-container");
-  if (!hidden) { hidden = document.createElement("div"); hidden.id = "pdf-graph-container"; hidden.style.cssText = "position:absolute;left:-9999px;top:0;width:600px;"; document.body.appendChild(hidden); }
+  const hidden = ensureGraphContainer();
   const items = [];
-  for (let n = 0; n < qs.length; n++) {
-    const q = qs[n]; let imgSrc = null;
-    if (q.graph) {
-      try {
-        const plotId = "haeftplot_" + n;
-        const div = document.createElement("div"); div.id = plotId; div.style.width = "560px"; hidden.appendChild(div);
-        await Plotly.newPlot(plotId, q.graph.traces, Object.assign({}, q.graph.layout, { width: 560, height: 260 }), { staticPlot: true, displayModeBar: false });
-        imgSrc = await Plotly.toImage(plotId, { format: "png", width: 560, height: 260 });
-        hidden.removeChild(div);
-      } catch (e) { }
-    }
-    items.push({ q, imgSrc, num: n + 1 });
-  }
+  for (let n = 0; n < qs.length; n++) items.push({ q: qs[n], imgSrc: await haefteGraphImage(qs[n], "haeftplot_" + n, hidden), num: n + 1 });
   hidden.innerHTML = "";
   content.innerHTML = haefteBuildHTML(items, { forloeb: selected, navn: FORLOEB[selected], withFacit });
 }
@@ -1609,7 +1585,7 @@ function checkFields() {
     if (plotDivs.length > 0) {
       const plotId = plotDivs[0].id;
       const percentages = [25, 50, 75];
-      const xRange = [8, 62];
+      const xRange = q.graph.layout.xaxis.range;
       const denseX = q.graph.traces[0].x;
       const denseY = q.graph.traces[0].y;
       function findX(p) {
