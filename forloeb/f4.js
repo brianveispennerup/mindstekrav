@@ -48,7 +48,8 @@ GENERATORS.F4 = [
 
   // 4. Effektiv rente fra kvartalsrente
   () => {
-    const rq = rndF(0.5, 4.0, 1), rqR = Math.round(rq * 10) / 1000, rEff = Math.round(((Math.pow(1 + rqR, 4) - 1) * 100) * 100) / 100;
+    // kvartalsrente 0,50–4,00 % i trin på 0,01 → ca. 350 varianter
+    const rq = rndF(0.5, 4.0, 2), rqR = Math.round(rq * 100) / 10000, rEff = Math.round(((Math.pow(1 + rqR, 4) - 1) * 100) * 100) / 100;
     return {
       type: "input",
       text: `Bestem den årlige effektive rente, når kvartalsrenten (terminsrenten) er på ${fmt(rq)}%.\n(Svar angives med 2 decimaler)`,

@@ -42,8 +42,8 @@ GENERATORS.F3 = [
 
   // 3. Aflæs fordoblingskonstanten fra graf — altid voksende, helt tal T₂
   () => {
-    const T = rnd(2, 6); // T₂ er et helt tal 2-6
-    const a = Math.round(Math.pow(2, 1/T) * 100) / 100;
+    const T = rnd(2, 9); // T₂ er et helt tal 2-9
+    const a = Math.pow(2, 1 / T);
     const b = rndF(1, 5, 1);
     const xMax = T * 4;
     const fn = x => b * Math.pow(a, x);
@@ -91,15 +91,20 @@ GENERATORS.F3 = [
 
   // (flyttet fra F0) Løs eksponentiel ligning a·bˣ = c
   () => {
-    const base = rnd(2, 5), exp = rnd(2, 4), bv = rnd(1, 4), rhs = bv * Math.pow(base, exp);
+    // 24 (grundtal, eksponent)-par × 12 koefficienter = 288 varianter
+    const pairs = [];
+    for (let base = 2; base <= 9; base++) for (let e = 2; e <= 6; e++) if (Math.pow(base, e) <= 1000) pairs.push([base, e]);
+    const [base, exp] = pairs[rnd(0, pairs.length - 1)];
+    const bv = rnd(1, 12), rhs = bv * Math.pow(base, exp);
+    const lhs = bv === 1 ? `${base}ˣ` : `${bv} · ${base}ˣ`;
     return {
       type: "input",
       prefix: "x =",
-      text: `Løs ligningen ${bv} · ${base}ˣ = ${rhs}.`,
+      text: `Løs ligningen ${lhs} = ${rhs}.`,
       answer: String(exp),
       accept: [String(exp), "x=" + exp, "x = " + exp],
       link: "https://laerebogimatematik1hhx.systime.dk/?id=229#c1246",
-      explanation: `${bv} · ${base}ˣ = ${rhs} → ${base}ˣ = ${rhs / bv} = ${base}^${exp} → x = ${exp}`
+      explanation: `${lhs} = ${rhs} → ${base}ˣ = ${rhs / bv} = ${base}^${exp} → x = ${exp}`
     };
   },
 

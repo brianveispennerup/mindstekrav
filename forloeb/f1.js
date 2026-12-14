@@ -20,10 +20,13 @@ GENERATORS.F1 = [
 
   // 2. Tegn grafen
   () => {
-    const b = rnd(-4, 4);
-    const a = rnd(-3, 3) || 1;
+    // 10 hældninger × 11 skæringer × 3 funktionsnavne = 330 varianter
+    const aList = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5];
+    const a = aList[rnd(0, aList.length - 1)];
+    const b = rnd(-5, 5);
+    const nm = ['f', 'g', 'h'][rnd(0, 2)];
     const aStr = a === 1 ? '' : a === -1 ? '-' : String(a);
-    const fStr = `f(x) = ${aStr}x${b === 0 ? '' : (b > 0 ? ' + ' + b : ' − ' + Math.abs(b))}`;
+    const fStr = `${nm}(x) = ${aStr}x${b === 0 ? '' : (b > 0 ? ' + ' + b : ' − ' + Math.abs(b))}`;
     return {
       type: "draw",
       text: `Tegn grafen for den lineære funktion med forskriften ${fStr}.\nKlik to punkter på koordinatsystemet som ligger på grafen.\nForklar desuden betydningen af a og b.`,
@@ -35,10 +38,16 @@ GENERATORS.F1 = [
 
   // 3. Bestem nulpunkt
   () => {
-    const a = rnd(1, 5), b = rnd(-20, 20);
-    const np = -b / a;
-    if (!Number.isInteger(np)) return GENERATORS.F1[2]();
-    const fStr = `f(x) = ${a}x${b === 0 ? '' : (b > 0 ? ' + ' + b : ' − ' + Math.abs(b))}`;
+    // Alle (a, nulpunkt)-par med heltalligt nulpunkt og |b| ≤ 40 — trækkes ensartet (ca. 270 varianter)
+    const pairs = [];
+    for (let a = -8; a <= 8; a++) {
+      if (a === 0) continue;
+      for (let x0 = -10; x0 <= 10; x0++) if (Math.abs(a * x0) <= 40) pairs.push([a, x0]);
+    }
+    const [a, np] = pairs[rnd(0, pairs.length - 1)];
+    const b = -a * np + 0;
+    const aStr = a === 1 ? '' : a === -1 ? '-' : String(a);
+    const fStr = `f(x) = ${aStr}x${b === 0 ? '' : (b > 0 ? ' + ' + b : ' − ' + Math.abs(b))}`;
     return {
       type: "input",
       prefix: "x =",
@@ -46,7 +55,7 @@ GENERATORS.F1 = [
       answer: String(np),
       accept: [String(np), "x=" + np, "x = " + np],
       link: "https://laerebogimatematik1hhx.systime.dk/?id=206#c391",
-      explanation: `Sæt f(x) = 0: ${a}x ${b >= 0 ? '+ ' + b : '− ' + Math.abs(b)} = 0 → x = ${np}`
+      explanation: `Sæt f(x) = 0: ${aStr}x ${b >= 0 ? '+ ' + b : '− ' + Math.abs(b)} = 0 → x = ${np}`
     };
   },
 
@@ -120,12 +129,15 @@ GENERATORS.F1 = [
 
   // 6. Omvendt funktion
   () => {
-    const aVals = [-10, -5, -4, -2, -1, 1, 2, 4, 5, 10];
-    const a = aVals[Math.floor(Math.random() * aVals.length)];
-    const bMult = rnd(-4, 4) * a;
+    // 16 hældninger (hvis omvendte er "pæne" tal) × 17 skæringer = 272 varianter
+    const aVals = [-10, -5, -4, -2, -1, -0.5, -0.25, -0.2, 0.2, 0.25, 0.5, 1, 2, 4, 5, 10];
+    const a = aVals[rnd(0, aVals.length - 1)];
+    const k = rnd(-8, 8);
+    const bMult = Math.round(k * a * 10000) / 10000;
     const invA = Math.round(1 / a * 1000) / 1000;
-    const invB = -bMult / a;
-    const fStr = `f(x) = ${a}x ${bMult >= 0 ? '+ ' + bMult : '− ' + Math.abs(bMult)}`;
+    const invB = -k + 0;
+    const aStr = a === 1 ? '' : a === -1 ? '-' : fmt(a);
+    const fStr = `f(x) = ${aStr}x ${bMult >= 0 ? '+ ' + fmt(bMult) : '− ' + fmt(Math.abs(bMult))}`;
     const invAStr = fmt(invA);
     return {
       type: "fields",
@@ -136,7 +148,7 @@ GENERATORS.F1 = [
       ],
       answers: [invAStr, String(invB)],
       link: "https://laerebogimatematik1hhx.systime.dk/?id=254#c2741",
-      explanation: `Bytter x og y: x = ${a}y + ${bMult} → y = (x − ${bMult}) / ${a} = ${invAStr}x + ${invB}. Så f⁻¹(x) = ${invAStr}x + ${invB}.`
+      explanation: `Bytter x og y: x = ${fmt(a)}y + ${fmt(bMult)} → y = (x − ${fmt(bMult)}) / ${fmt(a)} = ${invAStr}x + ${invB}. Så f⁻¹(x) = ${invAStr}x + ${invB}.`
     };
   },
 

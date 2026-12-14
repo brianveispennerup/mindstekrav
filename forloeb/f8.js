@@ -29,10 +29,12 @@ GENERATORS.F8 = [
       const a = (Math.random() > 0.5 ? 1 : -1) * rnd(1, 3);
       const t = rnd(1, 4);
       const b = -3 * a * t * t;
-      const expr = `${a}*x^3 + ${b}*x`;
+      const d = rnd(-9, 9);   // konstantled (påvirker ikke f'(x))
+      const expr = `${a}*x^3 + ${b}*x + ${d}`;
       dfStr = mDerivative(expr);
       const bStr = b === 0 ? '' : (b > 0 ? ` + ${b}x` : ` - ${Math.abs(b)}x`);
-      fStr = `f(x) = ${fmtCoef(a)}x³${bStr}`;
+      const dStr = d === 0 ? '' : (d > 0 ? ` + ${d}` : ` - ${Math.abs(d)}`);
+      fStr = `f(x) = ${fmtCoef(a)}x³${bStr}${dStr}`;
       monotoni = a > 0
         ? [ { interval: `]−∞ ; ${-t}]`,  type: "Voksende"  },
             { interval: `[${-t} ; ${t}]`, type: "Aftagende" },
@@ -184,8 +186,9 @@ GENERATORS.F8 = [
 
   // 5. Differentier f(x) = a·eˣ + bx og forklar f'(x₀)
   () => {
-    const a  = (Math.random() > 0.5 ? 1 : -1) * rnd(1, 5);
-    const b  = rnd(-5, 5) || 1;    // undgå b=0
+    const a  = (Math.random() > 0.5 ? 1 : -1) * rnd(1, 9);
+    const bList = [-9, -8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9]; // b≠0, ensartet
+    const b  = bList[rnd(0, bList.length - 1)];
     const x0 = 0;                  // altid 0 så eleverne kan regne i hovedet
 
     // f'(x) = a·eˣ + b

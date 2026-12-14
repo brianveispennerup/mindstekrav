@@ -29,19 +29,21 @@ GENERATORS.F6 = [
 
   // 2. Kombinatorik — vælg k ud af n
   () => {
-    // Generer k og n så resultatet er ≤ 100.000.000
-    let n, k, result;
-    do {
-      n = rnd(5, 20);
-      k = rnd(2, Math.min(5, Math.floor(n / 2)));
-      function fak(x) { return x <= 1 ? 1 : x * fak(x - 1); }
-      result = fak(n) / (fak(k) * fak(n - k));
-    } while (result > 100000000);
+    // 88 (n, k)-kombinationer × 4 formuleringer = 352 varianter, trukket ensartet
+    const combos = [];
+    for (let n = 6; n <= 25; n++) for (let k = 2; k <= Math.min(6, Math.floor(n / 2)); k++) combos.push([n, k]);
+    const [n, k] = combos[rnd(0, combos.length - 1)];
     function fak(x) { return x <= 1 ? 1 : x * fak(x - 1); }
-    result = Math.round(result);
+    const result = Math.round(fak(n) / (fak(k) * fak(n - k)));
+    const formuleringer = [
+      `Hvor mange måder kan man udvælge ${k} personer ud af en gruppe på ${n}?`,
+      `Hvor mange måder kan man vælge ${k} elever ud af en klasse på ${n}?`,
+      `Et udvalg på ${k} medlemmer skal vælges blandt ${n} medlemmer i en forening. Hvor mange forskellige udvalg er der?`,
+      `Hvor mange måder kan man trække ${k} kort fra en samling på ${n} forskellige kort?`
+    ];
     return {
       type: "input",
-      text: `Hvor mange måder kan man udvælge ${k} personer ud af en gruppe på ${n}?\nBemærk at rækkefølgen ikke betyder noget.`,
+      text: `${formuleringer[rnd(0, 3)]}\nBemærk at rækkefølgen ikke betyder noget.`,
       answer: String(result),
       accept: [String(result)],
       link: "https://laerebogimatematik2hhx.systime.dk/?id=162#c985",
@@ -96,8 +98,8 @@ GENERATORS.F6 = [
 
   // 4. Forklar notation X~b(n, p)
   () => {
-    const n = rnd(3, 15);
-    const p = rndF(0.1, 0.9, 1);
+    const n = rnd(3, 25);
+    const p = rnd(1, 19) * 5 / 100; // 0,05 – 0,95 i trin på 0,05
     return {
       type: "selvevaluering",
       text: `Forklar betydningen af notationen\nX~b(n = ${n}, p = ${fmt(p)})`,

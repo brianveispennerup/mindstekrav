@@ -26,7 +26,7 @@ keys.forEach(k => G[k].forEach((g, i) => t(`smoke ${k}[${i}] x${RUNS}`, () => ma
 
 // ---------- Flyttede F0-opgaver ----------
 t('F5[4]: x²+k=c har heltalssvar (±)', () => many(RUNS, () => { const q = G.F5[4](); ok(/x² \+ \d+ = \d+/.test(q.text), q.text); const m = q.text.match(/x² \+ (\d+) = (\d+)/); eq(Number(q.answer) ** 2, m[2] - m[1]); ok(q.accept.includes(String(-q.answer))); }));
-t('F3[4]: eksponentiel ligning a·bˣ=c har heltalssvar', () => many(RUNS, () => { const q = G.F3[4](); const m = q.text.match(/(\d+) · (\d+)ˣ = (\d+)/); ok(m, q.text); eq(m[1] * Math.pow(m[2], +q.answer), +m[3]); }));
+t('F3[4]: eksponentiel ligning a·bˣ=c har heltalssvar', () => many(RUNS, () => { const q = G.F3[4](); const m = q.text.match(/(?:(\d+) · )?(\d+)ˣ = (\d+)/); ok(m, q.text); eq((m[1] ? +m[1] : 1) * Math.pow(m[2], +q.answer), +m[3]); }));
 t('flyttede typer har de rigtige titler', () => { const T = call('TYPE_TITLES'); ok(T.F1[6] === 'Reducér udtryk' && T.F3[4] === 'Løs eksponentiel ligning' && T.F5[4] === 'Løs x²+k=c'); });
 
 // ---------- Hjælpefunktioner ----------
@@ -184,6 +184,69 @@ t('papirudgave: ingen opgave i hæftet indeholder "Klik"', () => keys.forEach(k 
 t('facit: ingen "^" og "*" (x^2 vises som x²)', () => keys.forEach(k => G[k].forEach((g, i) => many(RUNS / 4, () => { h.ctx.__q = g(); const f = call('facitText(__q)'); ok(!/[\^*]/.test(f), k + '[' + i + '] ' + f); }))));
 t('facit: felter adskilles med "; "', () => many(RUNS / 4, () => { h.ctx.__q = G.F8[2](); const f = call('facitText(__q)'); ok(/^f'\(x\) = .+; f'\(-?\d+\) = .+$/.test(f), f); }));
 t('facit: monotoni bruger ²', () => { h.ctx.__q = { type: 'monotoni', dfAnswer: '9x^2 - 144', monotoni: [{ interval: ']−∞ ; 4]', type: 'Voksende' }] }; ok(call('facitText(__q)').startsWith("f'(x) = 9x² - 144")); });
+
+// ---------- Variation: mindst 200 effektive varianter pr. opgavetype ----------
+const crypto = require('crypto'); const math = require('mathjs');
+keys.forEach(k => G[k].forEach((g, i) => t(`variation ${k}[${i}] ${TT[k][i]}: ≥ 200 effektive varianter`, () => {
+  const N = 1500, cnt = new Map(); let n = 0;
+  for (let r = 0; r < N; r++) { const q = g(); n++; const key = crypto.createHash('md5').update(JSON.stringify(q)).digest('hex'); cnt.set(key, (cnt.get(key) || 0) + 1); }
+  let c2 = 0; for (const c of cnt.values()) c2 += c * (c - 1); const coll = c2 / (n * (n - 1));
+  const eff = coll === 0 ? Infinity : 1 / coll;
+  ok(eff >= 200, `kun ca. ${Math.round(eff)} effektive varianter`);
+})));
+
+// ---------- Matematisk korrekthed af de udvidede generatorer ----------
+const pf = x => Number(String(x).replace(',', '.'));
+t('F1[1] Tegn grafen: to heltalspunkter findes i [-5,5]², tekst uden "1x"', () => many(RUNS, () => {
+  const q = G.F1[1](); const a = q.drawA, b = q.drawB; ok(a !== 0 && Math.abs(a) <= 5 && Number.isInteger(a)); ok(Math.abs(b) <= 5);
+  const pts = []; for (let x = -5; x <= 5; x++) { const y = a * x + b; if (Math.abs(y) <= 5) pts.push([x, y]); } ok(pts.length >= 2, 'for få punkter');
+  ok(!/[(]x\) = -?1x/.test(q.text) && !/ 1x/.test(q.text), q.text); ok(/^Tegn grafen for den lineære funktion med forskriften [fgh]\(x\) = /.test(q.text));
+}));
+t('F1[2] Nulpunkt: f(svar)=0, heltal, ingen "1x"', () => many(RUNS, () => {
+  const q = G.F1[2](); const m = q.text.match(/f\(x\) = (-?)(\d*)x(?: ([+−]) (\d+))?/); ok(m, q.text);
+  const a = (m[1] ? -1 : 1) * (m[2] === '' ? 1 : +m[2]); const b = m[3] ? (m[3] === '+' ? 1 : -1) * +m[4] : 0; const x = pf(q.answer);
+  ok(Number.isInteger(x)); eq(a * x + b, 0, q.text); ok(!/f\(x\) = -?1x/.test(q.text), q.text); ok(Math.abs(b) <= 40);
+}));
+t('F1[5] Omvendt funktion: f(f⁻¹(x)) = x', () => many(RUNS, () => {
+  const q = G.F1[5](); const m = q.text.match(/f\(x\) = (-?)([\d,]*)x ([+−]) ([\d,]+)/); ok(m, q.text);
+  const a = (m[1] ? -1 : 1) * (m[2] === '' ? 1 : pf(m[2])); const b = (m[3] === '+' ? 1 : -1) * pf(m[4]);
+  const ia = pf(q.answers[0]), ib = pf(q.answers[1]);
+  [-3, 0, 2.5, 7].forEach(x => ok(Math.abs(a * (ia * x + ib) + b - x) < 0.01, `${q.text} → ${q.answers}`));
+}));
+t('F3[2] Fordoblingskonstant: funktionsværdien fordobles ved T', () => many(RUNS, () => {
+  const q = G.F3[2](); const T = +q.answer; ok(T >= 2 && T <= 9); const t1 = q.graph.traces[0], tM = q.graph.traces[1];
+  const y0 = t1.y[0]; ok(Math.abs(tM.y[0] / y0 - 2) < 0.02, 'ikke fordoblet'); eq(tM.x[0], T);
+}));
+t('F3[4] og F5[4]: ingen "1 ·" i ligninger med koefficient 1', () => many(RUNS, () => { ok(!/ 1 · /.test(G.F3[4]().text)); }));
+t('F4[3] Effektiv rente: svar passer til kvartalsrenten', () => many(RUNS, () => {
+  const q = G.F4[3](); const r = pf(q.text.match(/er på ([\d,]+)%/)[1]); ok(r >= 0.5 && r <= 4);
+  const eff = (Math.pow(1 + r / 100, 4) - 1) * 100; ok(Math.abs(eff - pf(q.answer)) <= 0.0051, `${r}% → ${eff} vs ${q.answer}`);
+}));
+t('F5[0] Nulpunkter: rødderne ligger i [-12,12] og er heltal', () => many(RUNS, () => { const q = G.F5[0](); q.roots.forEach(r => ok(Number.isInteger(r) && Math.abs(r) <= 12)); eq(q.roots.length, q.numRoots === 1 ? 1 : 2); }));
+t('F6[1] Kombinatorik: svar = K(n,k), n 6–25, k 2–6', () => many(RUNS, () => {
+  const q = G.F6[1](); const [k, n] = q.text.match(/\d+/g).slice(0, 2).map(Number); ok(n >= 6 && n <= 25 && k >= 2 && k <= 6 && k <= n / 2, q.text);
+  let c = 1; for (let i = 1; i <= k; i++) c = c * (n - k + i) / i; eq(Math.round(c), +q.answer, q.text);
+}));
+t('F6[3] X~b(n,p): n 3–25, p i trin på 0,05', () => many(RUNS, () => {
+  const q = G.F6[3](); const m = q.text.match(/n = (\d+), p = ([\d,]+)/); const n = +m[1], p = pf(m[2]); ok(n >= 3 && n <= 25); ok(p >= 0.05 && p <= 0.95 && Math.abs(p * 20 - Math.round(p * 20)) < 1e-9, q.text);
+}));
+t('F7[2] χ²-konklusion: rigtigt svar matcher p<α, p har ≤ 4 decimaler', () => many(RUNS, () => {
+  const q = G.F7[2](); const p = pf(q.text.match(/p = ([\d,]+)/)[1]), al = pf(q.text.match(/α = ([\d,]+)/)[1]);
+  ok([0.1, 0.05, 0.01].includes(al)); ok(Math.abs(p * 10000 - Math.round(p * 10000)) < 1e-6); ok(p > 0 && p !== al);
+  eq(q.options[q.correct].includes('forkastes H₀.') && !q.options[q.correct].includes('ikke'), p < al, q.options[q.correct]);
+}));
+function evalPoly(str, x) { return math.evaluate(str.replace(/−/g, '-').replace(/x³/g, 'x^3').replace(/x²/g, 'x^2').replace(/eˣ/g, 'e^x').replace(/(\d)(e\^x|x)/g, '$1*$2'), { x }); }
+t('F8[0] f\'(x)/monotoni: afledt og fortegn passer (kubisk + andengrad)', () => many(RUNS, () => {
+  const q = G.F8[0](); const f = q.text.split('\n')[1].replace('f(x) = ', '');
+  const df = x => (evalPoly(f, x + 1e-5) - evalPoly(f, x - 1e-5)) / 2e-5;
+  [-3, -1, 0.5, 2, 4].forEach(x => ok(Math.abs(df(x) - math.evaluate(q.dfAnswer.replace(/(\d)x/g, '$1*x'), { x })) < 1e-3, q.text + ' → ' + q.dfAnswer));
+  q.monotoni.forEach(mm => { const [lo, hi] = mm.interval.replace(/[\[\]]/g, '').replace(/−/g, '-').split(';').map(s => s.trim()); const L = lo.includes('∞') ? NaN : +lo, H = hi.includes('∞') ? NaN : +hi;
+    const mid = isNaN(L) ? H - 1 : isNaN(H) ? L + 1 : (L + H) / 2; const d = df(mid); eq(d > 0, mm.type === 'Voksende', q.text + ' ' + mm.interval); });
+}));
+t('F8[4] f\'(0) = a + b, a og b i ±1..9, b ≠ 0', () => many(RUNS, () => {
+  const q = G.F8[4](); const m = q.text.match(/f\(x\) = (-?)(\d*)eˣ ([+-]) (\d+)x/); ok(m, q.text);
+  const a = (m[1] ? -1 : 1) * (m[2] === '' ? 1 : +m[2]), b = (m[3] === '+' ? 1 : -1) * +m[4]; ok(Math.abs(a) <= 9 && Math.abs(b) <= 9 && b !== 0); eq(pf(q.answers[1]), a + b);
+}));
 
 console.log(`\n${pass} bestået, ${fail} fejlet (RUNS=${RUNS})`);
 failures.forEach(f => console.log('  ✗ ' + f));

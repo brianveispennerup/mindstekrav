@@ -58,9 +58,9 @@ GENERATORS.F7 = [
     const alpha = alphas[rnd(0, 2)];
     let p;
     if (Math.random() > 0.5) {
-      p = Math.round(rndF(0.001, alpha * 0.8, 3) * 1000) / 1000;
+      p = rnd(1, Math.floor(alpha * 0.9 * 10000)) / 10000;      // p < α (4 decimaler)
     } else {
-      p = Math.round(rndF(alpha * 1.2, 0.5, 3) * 1000) / 1000;
+      p = rnd(Math.ceil(alpha * 1.1 * 10000), 5000) / 10000;    // p > α
     }
     const reject = p < alpha;
     const fmtP = fmt(p), fmtA = fmt(alpha);

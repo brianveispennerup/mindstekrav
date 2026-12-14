@@ -23,7 +23,7 @@ GENERATORS.F5 = [
 
   // 1. Bestem nulpunkterne — nulpunkter type
   () => {
-    const r1 = rnd(-6, 6), r2 = rnd(-6, 6);
+    const r1 = rnd(-12, 12), r2 = rnd(-12, 12); // ca. 320 effektive varianter
     const b = -(r1 + r2), c = r1 * r2;
     const mn = Math.min(r1, r2), mx = Math.max(r1, r2);
     const d = b * b - 4 * c;
@@ -119,8 +119,8 @@ GENERATORS.F5 = [
 
   // (flyttet fra F0) Løs ligningen x² + k = c
   () => {
-    const k = rnd(1, 10), c = rnd(k + 1, k + 20), x = Math.round(Math.sqrt(c - k));
-    if (x * x !== c - k) return GENERATORS.F5[4]();
+    // x = 1..12, k = 1..25 → 300 varianter
+    const x = rnd(1, 12), k = rnd(1, 25), c = x * x + k;
     return {
       type: "input",
       prefix: "x = ±",
