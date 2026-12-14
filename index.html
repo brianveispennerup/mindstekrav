@@ -60,6 +60,8 @@ h1{font-size:18px;font-weight:600;color:#111;margin-bottom:4px}
   .print-forloeb { page-break-inside: avoid; margin-bottom: 1.5rem; }
   .no-print { display: none !important; }
 }
+.haefte .data-table{margin-bottom:0.4rem}
+.haefte .data-table th,.haefte .data-table td{padding:2px 8px;font-size:13px}
 #print-output { display: none; font-family: system-ui; padding: 2rem; max-width: 800px; margin: 0 auto; }
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 </style>
@@ -68,7 +70,7 @@ h1{font-size:18px;font-weight:600;color:#111;margin-bottom:4px}
 
 <div id="print-output">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2rem;padding-bottom:1rem;border-bottom:2px solid #185FA5;">
-    <h1 style="font-size:22px;color:#111;">Mindstekrav — Opgaver</h1>
+    <h1 id="print-title" style="font-size:22px;color:#111;">Mindstekrav — Opgaver</h1>
     <button class="primary no-print" onclick="window.print()" style="padding:0.6rem 1.2rem;">🖨️ Print / Gem som PDF</button>
     <button class="primary no-print" onclick="document.getElementById('print-output').style.display='none';document.getElementById('screen-select').classList.add('active');" style="padding:0.6rem 1.2rem;margin-left:8px;">← Tilbage</button>
   </div>
@@ -118,6 +120,17 @@ h1{font-size:18px;font-weight:600;color:#111;margin-bottom:4px}
     <p style="font-size:12px;color:#888;margin-top:8px">«Alle» giver én opgave af hver valgt type.</p>
   </div>
   <button class="primary" id="typer-start" onclick="startTyper()" style="width:100%;padding:0.8rem;font-size:15px">Start</button>
+  <div class="card" style="margin-top:1rem">
+    <p style="font-size:14px;font-weight:600;margin-bottom:8px">🖨️ Udskriv som hæfte</p>
+    <p style="font-size:12px;color:#888;margin-bottom:10px">Bruger de valgte opgavetyper ovenfor.</p>
+    <label style="font-size:13px;color:#666;display:block;margin-bottom:8px">Antal opgaver i hæftet
+      <select id="haefte-antal" style="margin-left:6px;padding:4px 8px;font-size:13px">
+        <option value="10">10</option><option value="15">15</option><option value="20" selected>20</option>
+        <option value="30">30</option><option value="40">40</option><option value="999">Én af hver type</option>
+      </select></label>
+    <label style="font-size:13px;color:#666;display:block;margin-bottom:12px"><input type="checkbox" id="haefte-facit" checked> Med facit på sidste side</label>
+    <button class="primary" id="haefte-btn" onclick="printHaefte()" style="width:100%;padding:0.8rem;font-size:15px">Lav hæfte</button>
+  </div>
 </div>
 
 <div id="screen-quiz" class="screen">
@@ -527,6 +540,7 @@ function startAllForloeb() {
 }
 
 async function printPDF() {
+  document.getElementById("print-title").textContent = "Mindstekrav — Opgaver";
   const content = document.getElementById("print-content");
   content.innerHTML = `<div style="text-align:center;padding:3rem;">
     <div style="font-size:48px;animation:spin 1s linear infinite;display:inline-block;">⏳</div>
@@ -627,6 +641,127 @@ async function printPDF() {
     content.appendChild(section);
   });
 }
+
+// ---- Hæfte ----
+function esc(x) { return String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function facitText(q) {
+  let r = "";
+  try {
+    switch (q.type) {
+      case "input": r = [q.prefix, q.answer, q.suffix].filter(x => x).join(" "); break;
+      case "fields": r = q.fields.map((f, i) => (i === 0 ? "" : (f.prefix ? "; " : " ")) + [f.prefix, q.answers[i], f.suffix].filter(x => x !== undefined && x !== "").join(" ")).join(""); break;
+      case "table": r = q.tableRows.map((row, ri) => {
+          const a = (q.answers[ri] || []).filter(x => x !== null && x !== undefined);
+          return a.length ? esc0(row[0]) + ": " + a.join("; ") : null;
+        }).filter(Boolean).join("   |   "); break;
+      case "table-dynamic": r = q.udfaldsNavn.map((n, i) => "P(" + n + ") = " + q.answers[i]).join("; "); break;
+      case "mc": r = q.options[q.correct]; break;
+      case "mc2": r = q.questions.map(qq => qq.label + ": " + qq.options[qq.correct]).join("; "); break;
+      case "nulpunkter": r = q.roots && q.roots.length ? q.roots.map(x => "x = " + String(x).replace(".", ",")).join(" og ") : "Ingen nulpunkter"; break;
+      case "sandsynlighed": r = "Manglende værdi = " + q.missingAnswer + "; " + q.probQuestion + " = " + q.probAnswer; break;
+      case "selvevaluering": r = q.modelsvar; break;
+      case "pinde": r = q.labels.map((l, i) => l + ": " + q.answers[i]).join(", "); break;
+      case "monotoni": r = "f'(x) = " + q.dfAnswer + "; " + q.monotoni.map(m => m.interval + " " + m.type.toLowerCase()).join(", "); break;
+      case "draw": r = "Graf med a = " + q.drawA + " og b = " + q.drawB + ". " + (q.explanation || ""); break;
+    }
+  } catch (e) { r = ""; }
+  if (!r || /undefined|\[object|NaN/.test(r)) r = q.explanation || "";
+  r = String(r).replace(/\^2/g, "²").replace(/\^3/g, "³").replace(/\*/g, "·");
+  if (q.type === "fields") r = r.replace(/(\d) x/g, "$1x").replace(/ \+ -/g, " − ").replace(/\( /g, "(").replace(/ \)/g, ")").replace(/ ,/g, ",").replace(/\[ /g, "[").replace(/ \]/g, "]");
+  return String(r);
+}
+function esc0(x) { return String(x == null ? "" : x); }
+function haefteSvarHTML(q) {
+  const line = '<span style="display:inline-block;border-bottom:1px solid #999;min-width:80px;height:1em"></span>';
+  const gridBox = h => `<div style="border:1px solid #bbb;height:${h}px;margin-top:6px;background-image:linear-gradient(#ddd 1px,transparent 1px),linear-gradient(90deg,#ddd 1px,transparent 1px);background-size:20px 20px;-webkit-print-color-adjust:exact;print-color-adjust:exact"></div>`;
+  const blankTable = (headers, nRows) => '<table class="data-table"><thead><tr>' + headers.map(h => `<th>${esc(h)}</th>`).join("") + '</tr></thead><tbody>' +
+    Array.from({ length: nRows }, () => "<tr>" + headers.map(() => "<td>&nbsp;</td>").join("") + "</tr>").join("") + "</tbody></table>";
+  switch (q.type) {
+    case "mc": return q.options.map(o => `<p style="margin:3px 0">☐ ${esc(o)}</p>`).join("");
+    case "mc2": return q.questions.map(qq => `<p style="margin:4px 0">${esc(qq.label)}: ` + qq.options.map(o => `☐ ${esc(o)}`).join("&nbsp;&nbsp;&nbsp;") + "</p>").join("");
+    case "fields": return `<p style="margin:6px 0">` + q.fields.map(f => `${esc(f.prefix || "")} ${line} ${esc(f.suffix || "")}`).join("&nbsp;&nbsp; ") + "</p>";
+    case "draw": return gridBox(200);
+    case "pinde": return gridBox(160);
+    case "selvevaluering": return '<div style="border:1px solid #bbb;height:110px;margin-top:6px"></div>';
+    case "nulpunkter": return `<p style="margin:6px 0">Nulpunkter: x = ${line} &nbsp;eller x = ${line}</p>`;
+    case "table-dynamic": return blankTable(["Udfald", "Sandsynlighed"], q.correctCount || 4);
+    case "sandsynlighed": return `<p style="margin:6px 0">Manglende sandsynlighed: ${line}</p><p style="margin:6px 0">${esc(q.probQuestion || "")} = ${line}</p>`;
+    case "monotoni": return `<p style="margin:6px 0">f'(x) = ${line}</p><p style="margin:6px 0">Monotoniforhold: ${line}</p>`;
+    case "table": return "";
+    default: return `<p style="margin:6px 0">${esc(q.prefix || "Svar:")} ${line} ${esc(q.suffix || "")}</p>`;
+  }
+}
+function haefteQuestionHTML(q, imgSrc, num) {
+  let h = `<div style="margin-bottom:1.3rem;page-break-inside:avoid;font-size:14px;line-height:1.6;color:#111">`;
+  const txt = q.type === "draw" ? q.text.replace(/Klik på|Klik/g, "Afsæt") : q.text; // papirudgave: ingen musehandlinger
+  h += `<p style="white-space:pre-line;margin-bottom:6px"><b>${num})</b> ${esc(txt)}</p>`;
+  if (q.type === "table") {
+    const cols = q.tableHeaders.length;
+    const rows = q.tableRows.map(r => { const c = [...r]; while (c.length < cols) c.push("&nbsp;"); return c; });
+    h += buildTableHTML(q.tableHeaders, rows, q.tableFooter);
+  } else if (q.tableHeaders) {
+    h += buildTableHTML(q.tableHeaders, q.tableRows || [], q.tableFooter);
+  }
+  if (imgSrc) h += `<img src="${imgSrc}" style="width:100%;max-width:560px;margin:6px 0;border:1px solid #e0e0d8;border-radius:4px">`;
+  h += haefteSvarHTML(q);
+  return h + "</div>";
+}
+function haefteBuildHTML(items, opts) {
+  const o = opts || {};
+  let h = `<div class="haefte"><div style="display:flex;justify-content:space-between;font-size:13px;color:#555;margin-bottom:1.2rem"><span>Navn: ______________________</span><span>Klasse: __________</span></div>`;
+  h += `<h2 style="font-size:18px;color:#185FA5;margin-bottom:4px">${esc(o.forloeb)} — ${esc(o.navn)}</h2>`;
+  h += `<p style="font-size:12px;color:#888;margin-bottom:1rem">${items.length} opgaver</p>`;
+  let lastType = null;
+  items.forEach(({ q, imgSrc, num }) => {
+    if (q._typeIdx !== lastType) {
+      lastType = q._typeIdx;
+      h += `<h3 style="font-size:14px;font-weight:700;border-bottom:1px solid #e0e0d8;padding-bottom:4px;margin:1.2rem 0 0.8rem;page-break-after:avoid">${esc(typeTitle(o.forloeb, q._typeIdx))}</h3>`;
+    }
+    h += haefteQuestionHTML(q, imgSrc, num);
+  });
+  if (o.withFacit) {
+    h += `<div style="page-break-before:always"><h2 style="font-size:18px;color:#185FA5;margin-bottom:10px">Facit</h2>`;
+    items.forEach(({ q, num }) => { h += `<p style="font-size:13px;line-height:1.5;margin-bottom:6px"><b>${num})</b> ${esc(facitText(q))}</p>`; });
+    h += "</div>";
+  }
+  return h + "</div>";
+}
+function haefteQuestions(forloeb, typeIdxs, count) {
+  const qs = generateQuestionsFor(forloeb, typeIdxs, count);
+  // Gruppér efter opgavetype (i rækkefølge efter typens nummer) så eleven træner én type ad gangen
+  return qs.map((q, i) => ({ q, i })).sort((a, b) => (a.q._typeIdx - b.q._typeIdx) || (a.i - b.i)).map(x => x.q);
+}
+async function printHaefte() {
+  const idx = typerChecked.map((on, i) => on ? i : -1).filter(i => i >= 0);
+  if (!idx.length) return;
+  const count = Number(document.getElementById("haefte-antal").value);
+  const withFacit = document.getElementById("haefte-facit").checked;
+  const content = document.getElementById("print-content");
+  document.getElementById("print-title").textContent = "Mindstekrav — Øvehæfte";
+  content.innerHTML = `<div style="text-align:center;padding:3rem;"><div style="font-size:48px;animation:spin 1s linear infinite;display:inline-block;">⏳</div><p style="color:#888;font-size:14px;margin-top:1rem;">Laver hæfte — vent venligst...</p></div>`;
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById("print-output").style.display = "block";
+  await new Promise(r => setTimeout(r, 100));
+  const qs = haefteQuestions(selected, idx, count);
+  let hidden = document.getElementById("pdf-graph-container");
+  if (!hidden) { hidden = document.createElement("div"); hidden.id = "pdf-graph-container"; hidden.style.cssText = "position:absolute;left:-9999px;top:0;width:600px;"; document.body.appendChild(hidden); }
+  const items = [];
+  for (let n = 0; n < qs.length; n++) {
+    const q = qs[n]; let imgSrc = null;
+    if (q.graph) {
+      try {
+        const plotId = "haeftplot_" + n;
+        const div = document.createElement("div"); div.id = plotId; div.style.width = "560px"; hidden.appendChild(div);
+        await Plotly.newPlot(plotId, q.graph.traces, Object.assign({}, q.graph.layout, { width: 560, height: 260 }), { staticPlot: true, displayModeBar: false });
+        imgSrc = await Plotly.toImage(plotId, { format: "png", width: 560, height: 260 });
+        hidden.removeChild(div);
+      } catch (e) { }
+    }
+    items.push({ q, imgSrc, num: n + 1 });
+  }
+  hidden.innerHTML = "";
+  content.innerHTML = haefteBuildHTML(items, { forloeb: selected, navn: FORLOEB[selected], withFacit });
+}
 function init() {
   const grid = document.getElementById("forloeb-grid");
   Object.entries(FORLOEB).forEach(([key, name]) => {
@@ -682,6 +817,7 @@ function updateTyperStart() {
   const b = document.getElementById("typer-start");
   b.disabled = !any;
   b.textContent = any ? "Start" : "Vælg mindst én opgavetype";
+  const hb = document.getElementById("haefte-btn"); if (hb) hb.disabled = !any;
 }
 function startTyper() {
   const idx = typerChecked.map((on, i) => on ? i : -1).filter(i => i >= 0);

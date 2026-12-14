@@ -6,7 +6,7 @@ function eq(a, b, m) { if (a !== b) throw new Error((m || '') + ' forventede ' +
 function ok(c, m) { if (!c) throw new Error(m || 'falsk'); }
 function many(n, fn) { for (let i = 0; i < n; i++) fn(i); }
 
-const h = load(); const G = h.run('GENERATORS'); const F = h.run('FORLOEB');
+const h = load(); h.ctx = h.ctx; const G = h.run('GENERATORS'); const F = h.run('FORLOEB');
 const call = (code) => h.run(code);
 const keys = Object.keys(G);
 
@@ -138,6 +138,52 @@ t('historik gemmer kun forløbet', () => {
 });
 t('alle 4 antalsknapper har data-n', () => { const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'); eq((html.match(/data-n="(5|10|15|999)"/g) || []).length, 8); });
 t('selectForloeb rører ikke antalsknapperne (scoped selector)', () => { const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'); ok(html.includes('#forloeb-grid .f-btn")')); });
+
+// ---------- Hæfte ----------
+const BAD = /undefined|\[object|NaN|null/;
+keys.forEach(k => G[k].forEach((g, i) => t(`hæfte ${k}[${i}]: facit og opgave-HTML x${RUNS}`, () => many(RUNS, () => {
+  const q = g(); q._typeIdx = i;
+  h.ctx.__q = q;
+  const f = call('facitText(__q)'); ok(f && f.trim().length > 0, 'tomt facit: ' + q.type); ok(!BAD.test(f), 'dårligt facit: ' + f);
+  const html = call('haefteQuestionHTML(__q, null, 7)'); ok(html.includes('<b>7)</b>')); ok(!BAD.test(html.replace(/null/g, '')), 'dårlig HTML');
+  if (q.type === 'input') ok(f.includes(q.answer), f + ' vs ' + q.answer);
+  if (q.type === 'mc') ok(f.includes(q.options[q.correct].slice(0, 5)));
+}))));
+t('esc escaper < > &', () => eq(call('esc("a<b & c>d")'), 'a&lt;b &amp; c&gt;d'));
+t('haefteQuestions: grupperet efter type og antal rigtigt', () => keys.forEach(k => many(10, () => {
+  const idx = G[k].map((_, i) => i); const qs = h.ctx.__r = call(`haefteQuestions("${k}", ${JSON.stringify(idx)}, 20)`);
+  eq(qs.length, 20); for (let i = 1; i < qs.length; i++) ok(qs[i]._typeIdx >= qs[i - 1]._typeIdx, 'ikke grupperet');
+})));
+function build(k, idx, n, facit) {
+  h.run('selected="' + k + '"'); const qs = call(`haefteQuestions("${k}", ${JSON.stringify(idx)}, ${n})`); h.ctx.__items = qs.map((q, i) => ({ q, imgSrc: null, num: i + 1 }));
+  return { qs, html: call(`haefteBuildHTML(__items, {forloeb:"${k}", navn:F["${k}"]||"", withFacit:${facit}})`) };
+}
+h.ctx.F = F;
+t('hæfte med facit: Facit-sektion på ny side, alle numre med', () => keys.forEach(k => many(5, () => {
+  const { qs, html } = build(k, G[k].map((_, i) => i), 15, true);
+  ok(html.includes('page-break-before:always'), 'ingen sideskift'); ok(html.includes('>Facit<'));
+  const facitPart = html.split('>Facit<')[1]; qs.forEach((_, i) => ok(facitPart.includes(`<b>${i + 1})</b>`), 'mangler facit ' + (i + 1)));
+})));
+t('hæfte uden facit: ingen Facit-sektion', () => keys.forEach(k => { const { html } = build(k, G[k].map((_, i) => i), 10, false); ok(!html.includes('>Facit<')); ok(!html.includes('page-break-before')); }));
+t('hæfte har Navn/Klasse, forløbsnavn og typeoverskrifter', () => { const { html } = build('F6', [1, 4], 10, true); ok(html.includes('Navn:') && html.includes('Klasse:')); ok(html.includes('Kombinatorik') && html.includes('Binomialsandsynlighed')); ok(!html.includes('Forklar X~b')); ok(html.includes('F6 — Sandsynlighedsregning')); });
+t('hæfte: kun valgte typer', () => many(RUNS / 4, () => { const { qs } = build('F4', [0, 3], 12, true); qs.forEach(q => ok([0, 3].includes(q._typeIdx))); eq(qs.length, 12); }));
+t('hæfte: "Én af hver type" (999) giver én pr. valgt type', () => { const { qs } = build('F5', [0, 2, 4], 999, false); eq(qs.length, 3); });
+t('hæfte: HTML-escaping af opgavetekst', () => { h.ctx.__q = { type: 'input', text: 'P(X<3) & <b>x</b>', answer: '1', accept: ['1'] }; const html = call('haefteQuestionHTML(__q,null,1)'); ok(html.includes('P(X&lt;3) &amp; &lt;b&gt;x&lt;/b&gt;')); });
+t('hæfte: tabelopgave – alle rækker har lige mange celler som overskriften', () => many(RUNS / 4, () => { [G.F2[2], G.F7[0]].forEach(g => { h.ctx.__q = g(); const html = call('haefteQuestionHTML(__q,null,1)'); const cols = h.ctx.__q.tableHeaders.length; const rows = html.match(/<tr>[\s\S]*?<\/tr>/g) || []; ok(rows.length >= 3); rows.forEach(tr => eq((tr.match(/<t[dh]/g) || []).length, cols, 'celler')); }); }));
+t('hæfte: knap og afkrydsning findes i index.html', () => { const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'); ok(html.includes('id="haefte-facit"') && html.includes('id="haefte-antal"') && html.includes('onclick="printHaefte()"') && html.includes('id="print-title"')); });
+t('printPDF nulstiller titlen (ingen Øvehæfte-rest)', () => { const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8'); ok(/async function printPDF\(\) \{\s*document\.getElementById\("print-title"\)\.textContent = "Mindstekrav — Opgaver"/.test(html)); });
+
+t('facit for fields: pæn skrivemåde (ingen "3 x + -8")', () => many(RUNS, () => {
+  [G.F1[0], G.F1[4], G.F1[5], G.F5[1], G.F7[3], G.F3[0], G.F8[2]].forEach(g => { h.ctx.__q = g(); const f = call('facitText(__q)'); ok(!/\d x/.test(f) && !/\+ -/.test(f) && !/\( | \)|\[ | \]/.test(f), f); });
+}));
+t('facit: F1[0] eksempel "f(x) = 3x − 8"', () => { h.ctx.__q = { type: 'fields', fields: [{ prefix: 'f(x) =', suffix: 'x +' }, { suffix: '' }], answers: ['3', '-8'] }; eq(call('facitText(__q)'), 'f(x) = 3x − 8'); });
+t('facit: toppunkt "T = (5, -26)"', () => { h.ctx.__q = { type: 'fields', fields: [{ prefix: 'T = (', suffix: ',' }, { suffix: ')' }], answers: ['5', '-26'] }; eq(call('facitText(__q)'), 'T = (5, -26)'); });
+t('papirudgave: tegneopgave siger ikke "Klik"', () => many(RUNS / 4, () => { h.ctx.__q = G.F1[1](); const html = call('haefteQuestionHTML(__q,null,1)'); ok(!/Klik/.test(html), 'Klik'); ok(/Afsæt/.test(html)); }));
+t('papirudgave: ingen opgave i hæftet indeholder "Klik"', () => keys.forEach(k => many(20, () => { const { html } = build(k, G[k].map((_, i) => i), 15, true); ok(!/Klik/.test(html), k); })));
+
+t('facit: ingen "^" og "*" (x^2 vises som x²)', () => keys.forEach(k => G[k].forEach((g, i) => many(RUNS / 4, () => { h.ctx.__q = g(); const f = call('facitText(__q)'); ok(!/[\^*]/.test(f), k + '[' + i + '] ' + f); }))));
+t('facit: felter adskilles med "; "', () => many(RUNS / 4, () => { h.ctx.__q = G.F8[2](); const f = call('facitText(__q)'); ok(/^f'\(x\) = .+; f'\(-?\d+\) = .+$/.test(f), f); }));
+t('facit: monotoni bruger ²', () => { h.ctx.__q = { type: 'monotoni', dfAnswer: '9x^2 - 144', monotoni: [{ interval: ']−∞ ; 4]', type: 'Voksende' }] }; ok(call('facitText(__q)').startsWith("f'(x) = 9x² - 144")); });
 
 console.log(`\n${pass} bestået, ${fail} fejlet (RUNS=${RUNS})`);
 failures.forEach(f => console.log('  ✗ ' + f));
