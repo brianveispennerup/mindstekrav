@@ -117,4 +117,19 @@ GENERATORS.F5 = [
     };
   },
 
+  // (flyttet fra F0) Løs ligningen x² + k = c
+  () => {
+    const k = rnd(1, 10), c = rnd(k + 1, k + 20), x = Math.round(Math.sqrt(c - k));
+    if (x * x !== c - k) return GENERATORS.F5[4]();
+    return {
+      type: "input",
+      prefix: "x = ±",
+      text: `Løs ligningen x² + ${k} = ${c}.`,
+      answer: String(x),
+      accept: [String(x), String(-x), "x=" + x, "±" + x],
+      link: "https://laerebogimatematik1hhx.systime.dk/?id=296#c426",
+      explanation: `x² = ${c - k} → x = ±√${c - k} = ±${x}`
+    };
+  },
+
 ];

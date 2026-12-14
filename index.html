@@ -15,6 +15,12 @@ body{font-family:system-ui,sans-serif;padding:1.5rem;background:#f5f5f0;min-heig
 .f-btn{background:#fff;border:1px solid #ccc;border-radius:8px;padding:0.75rem 1rem;cursor:pointer;font-size:13px;font-weight:500;color:#222;text-align:left;transition:background 0.15s;line-height:1.5}
 .f-btn:hover{background:#f0f0ec}
 .f-btn.active{border:2px solid #185FA5;background:#E6F1FB;color:#0C447C}
+.type-row{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:6px;background:#fff;border:1px solid #ccc;border-radius:8px;padding:0.7rem 1rem;cursor:pointer;font-size:14px;color:#222;text-align:left}
+.type-row:hover{background:#f0f0ec}
+.type-row.on{border:2px solid #185FA5;background:#E6F1FB;color:#0C447C}
+.type-row .box{width:20px;height:20px;border:2px solid #999;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;flex:none;background:#fff;color:#fff}
+.type-row.on .box{background:#185FA5;border-color:#185FA5}
+button:disabled{opacity:.45;cursor:not-allowed}
 .q-label{font-size:11px;color:#888;margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px}
 .q-text{font-size:15px;color:#111;line-height:1.75;margin-bottom:1.25rem;white-space:pre-line}
 .mc-option{display:block;width:100%;text-align:left;background:#fff;border:1px solid #ddd;border-radius:8px;padding:0.65rem 1rem;margin-bottom:8px;cursor:pointer;font-size:14px;color:#222;transition:all 0.1s}
@@ -79,14 +85,39 @@ h1{font-size:18px;font-weight:600;color:#111;margin-bottom:4px}
   <div class="card">
     <p style="font-size:13px;color:#666;margin-bottom:8px">Antal opgaver per session</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap" id="count-btns">
-      <button class="f-btn active" onclick="setCount(5,this)">5</button>
-      <button class="f-btn" onclick="setCount(10,this)">10</button>
-      <button class="f-btn" onclick="setCount(15,this)">15</button>
-      <button class="f-btn" onclick="setCount(999,this)">Alle</button>
+      <button class="f-btn active" data-n="5" onclick="setCount(5,this)">5</button>
+      <button class="f-btn" data-n="10" onclick="setCount(10,this)">10</button>
+      <button class="f-btn" data-n="15" onclick="setCount(15,this)">15</button>
+      <button class="f-btn" data-n="999" onclick="setCount(999,this)">Alle</button>
     </div>
   </div>
-  <button class="primary" onclick="startQuiz()" style="width:100%;padding:0.8rem;font-size:15px">Start</button>
+  <button class="primary" onclick="selectedTypes=null;startQuiz()" style="width:100%;padding:0.8rem;font-size:15px">Start</button>
+  <button class="primary" id="btn-typer" onclick="openTyper()" style="width:100%;padding:0.8rem;font-size:15px;margin-top:8px">🎯 Vælg opgavetyper</button>
   <button class="primary" onclick="printPDF()" style="width:100%;padding:0.8rem;font-size:15px;margin-top:8px">🖨️ Udskriv opgaver som PDF</button>
+</div>
+
+<div id="screen-typer" class="screen">
+  <button class="f-btn" onclick="goHome()" style="margin-bottom:10px">← Tilbage</button>
+  <div class="card">
+    <h1 id="typer-titel">Vælg opgavetyper</h1>
+    <p class="sub">Vælg hvilke typer opgaver du vil træne.</p>
+    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <button class="f-btn" onclick="typerAlle(true)">Vælg alle</button>
+      <button class="f-btn" onclick="typerAlle(false)">Fravælg alle</button>
+    </div>
+    <div id="typer-liste"></div>
+  </div>
+  <div class="card">
+    <p style="font-size:13px;color:#666;margin-bottom:8px">Antal opgaver i alt</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap" id="typer-count-btns">
+      <button class="f-btn active" data-n="5" onclick="setCount(5,this)">5</button>
+      <button class="f-btn" data-n="10" onclick="setCount(10,this)">10</button>
+      <button class="f-btn" data-n="15" onclick="setCount(15,this)">15</button>
+      <button class="f-btn" data-n="999" onclick="setCount(999,this)">Alle</button>
+    </div>
+    <p style="font-size:12px;color:#888;margin-top:8px">«Alle» giver én opgave af hver valgt type.</p>
+  </div>
+  <button class="primary" id="typer-start" onclick="startTyper()" style="width:100%;padding:0.8rem;font-size:15px">Start</button>
 </div>
 
 <div id="screen-quiz" class="screen">
@@ -232,7 +263,6 @@ h1{font-size:18px;font-weight:600;color:#111;margin-bottom:4px}
 <script>
 // ---- Forløb navne ----
 const FORLOEB = {
-  F0: "Grundlæggende færdigheder",
   F1: "Lineære funktioner",
   F2: "Deskriptiv statistik",
   F3: "Eksponentielle funktioner",
@@ -283,7 +313,6 @@ const GENERATORS = {};
 </script>
 
 <!-- ===================== FORLØB ===================== -->
-<script src="forloeb/f0.js"></script>
 <script src="forloeb/f1.js"></script>
 <script src="forloeb/f2.js"></script>
 <script src="forloeb/f3.js"></script>
@@ -478,7 +507,8 @@ function checkDraw() {
 }
 
 // ---- Quiz state ----
-let selected = "F0", sessionQs = [], qIndex = 0, correct_count = 0, wrong_count = 0, maxCount = 5, answered = false;
+let selected = "F1", sessionQs = [], qIndex = 0, correct_count = 0, wrong_count = 0, maxCount = 5, answered = false;
+let selectedTypes = null; // null = hurtig start (alle typer); ellers array af generator-indeks
 
 function startAllForloeb() {
   const perForloeb = maxCount <= 5 ? 1 : maxCount <= 10 ? 1 : 2;
@@ -607,11 +637,87 @@ function init() {
     grid.appendChild(btn);
   });
 }
-function selectForloeb(key, btn) { selected = key; document.querySelectorAll(".f-btn").forEach(b => b.classList.remove("active")); btn.classList.add("active"); }
-function setCount(n, btn) { maxCount = n; document.querySelectorAll("#count-btns .f-btn").forEach(b => b.classList.remove("active")); btn.classList.add("active"); }
+function selectForloeb(key, btn) { selected = key; selectedTypes = null; document.querySelectorAll("#forloeb-grid .f-btn").forEach(b => b.classList.remove("active")); btn.classList.add("active"); }
+function syncCountButtons() {
+  document.querySelectorAll("#count-btns .f-btn, #typer-count-btns .f-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.n) === maxCount));
+}
+function setCount(n, btn) { maxCount = n; syncCountButtons(); }
+
+// ---- Vælg opgavetyper ----
+const TYPE_TITLES = {
+  F1: ["Forskrift fra to punkter", "Tegn grafen", "Nulpunkt", "Aflæs Dm og Vm", "Taxa-opgave", "Omvendt funktion", "Reducér udtryk"],
+  F2: ["Pindediagram", "Typetal og gennemsnit", "Frekvens og summeret frekvens", "Kvartilsæt fra graf"],
+  F3: ["Begyndelsesværdi og vækstrate", "Identificér forskrift fra graf", "Fordoblingskonstant fra graf", "Voksende eller aftagende", "Løs eksponentiel ligning"],
+  F4: ["Renters rente", "Annuitetslån", "Annuitetsopsparing", "Effektiv rente"],
+  F5: ["Nulpunkter", "Toppunkt", "Betydning af a og c", "Diskriminant", "Løs x²+k=c"],
+  F6: ["Sandsynlighedsfelt (tabel)", "Kombinatorik", "Sandsynlighedsfordeling", "Forklar X~b(n,p)", "Binomialsandsynlighed", "Aflæs binomialfordeling"],
+  F7: ["Forventede værdier (χ²)", "Frihedsgrader", "Konkludér på χ²-test", "95%-konfidensinterval"],
+  F8: ["f'(x) og monotoni", "Hvilken graf er f og f'", "Differentier og beregn f'(x₀)", "Minimum/maksimum", "Differentier eˣ-funktion"]
+};
+function typeTitle(fl, i) { return (TYPE_TITLES[fl] && TYPE_TITLES[fl][i]) || ("Opgavetype " + (i + 1)); }
+let typerChecked = [];
+function openTyper() {
+  const n = GENERATORS[selected].length;
+  typerChecked = Array.from({ length: n }, () => true);
+  document.getElementById("typer-titel").textContent = selected + " – " + FORLOEB[selected];
+  renderTyper(); syncCountButtons(); show("screen-typer");
+}
+function renderTyper() {
+  const list = document.getElementById("typer-liste");
+  list.innerHTML = "";
+  typerChecked.forEach((on, i) => {
+    const b = document.createElement("button");
+    b.className = "type-row" + (on ? " on" : "");
+    b.innerHTML = '<span class="box">' + (on ? "✓" : "") + "</span><span></span>";
+    b.lastChild.textContent = typeTitle(selected, i);
+    b.onclick = () => toggleType(i);
+    list.appendChild(b);
+  });
+  updateTyperStart();
+}
+function toggleType(i) { typerChecked[i] = !typerChecked[i]; renderTyper(); }
+function typerAlle(v) { typerChecked = typerChecked.map(() => v); renderTyper(); }
+function updateTyperStart() {
+  const any = typerChecked.some(Boolean);
+  const b = document.getElementById("typer-start");
+  b.disabled = !any;
+  b.textContent = any ? "Start" : "Vælg mindst én opgavetype";
+}
+function startTyper() {
+  const idx = typerChecked.map((on, i) => on ? i : -1).filter(i => i >= 0);
+  if (!idx.length) return;
+  selectedTypes = idx;
+  startQuiz();
+}
+// Fordeler `count` opgaver jævnt over de valgte typer uden dubletter.
+function generateQuestionsFor(forloeb, typeIdxs, count) {
+  const gens = GENERATORS[forloeb];
+  if (!typeIdxs || !typeIdxs.length) return [];
+  let pool = shuffle([...typeIdxs]);
+  const seen = new Set(), result = [];
+  const target = count === 999 ? pool.length : count;
+  let ptr = 0;
+  const fails = {};
+  while (result.length < target && pool.length) {
+    const t = pool[ptr % pool.length];
+    let q = null;
+    try { q = gens[t](); } catch (e) { q = null; }
+    let key = null;
+    if (q) { try { key = JSON.stringify(q); } catch (e) { key = q.text; } }
+    if (q && !seen.has(key)) {
+      seen.add(key); q._forloeb = forloeb; q._typeIdx = t; result.push(q);
+      fails[t] = 0; ptr++;
+    } else {
+      fails[t] = (fails[t] || 0) + 1;
+      if (fails[t] >= 40) { pool = pool.filter(x => x !== t); if (pool.length) ptr = ptr % pool.length; }
+    }
+  }
+  return shuffle(result);
+}
 function show(id) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); document.getElementById(id).classList.add("active"); }
 function goHome() { show("screen-select"); }
 function generateQuestions() {
+  if (selectedTypes) return generateQuestionsFor(selected, selectedTypes, maxCount);
   const gens = [...GENERATORS[selected]];
   if (maxCount === 999) {
     // Alle: én opgave fra hver generator, i tilfældig rækkefølge

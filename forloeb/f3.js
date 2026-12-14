@@ -89,4 +89,18 @@ GENERATORS.F3 = [
     };
   },
 
+  // (flyttet fra F0) Løs eksponentiel ligning a·bˣ = c
+  () => {
+    const base = rnd(2, 5), exp = rnd(2, 4), bv = rnd(1, 4), rhs = bv * Math.pow(base, exp);
+    return {
+      type: "input",
+      prefix: "x =",
+      text: `Løs ligningen ${bv} · ${base}ˣ = ${rhs}.`,
+      answer: String(exp),
+      accept: [String(exp), "x=" + exp, "x = " + exp],
+      link: "https://laerebogimatematik1hhx.systime.dk/?id=229#c1246",
+      explanation: `${bv} · ${base}ˣ = ${rhs} → ${base}ˣ = ${rhs / bv} = ${base}^${exp} → x = ${exp}`
+    };
+  },
+
 ];

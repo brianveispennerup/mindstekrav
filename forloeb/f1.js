@@ -140,4 +140,23 @@ GENERATORS.F1 = [
     };
   },
 
+  // (flyttet fra F0) Reducér udtryk a(bx − cy) − (dx − ey)
+  () => {
+    const a = rnd(2, 5), bx = rnd(1, 6), by = rnd(1, 6), cx = rnd(1, 5), cy = rnd(1, 6);
+    const rx = a * bx - cx, ry = a * (-by) + cy;
+    let ans = '';
+    if (rx !== 0) ans += (rx === 1 ? '' : rx === -1 ? '-' : rx) + 'x';
+    if (ry > 0) ans += (ans ? ' + ' : '') + (ry === 1 ? '' : ry) + 'y';
+    else if (ry < 0) ans += (ans ? ' − ' : '-') + (Math.abs(ry) === 1 ? '' : Math.abs(ry)) + 'y';
+    if (!ans) ans = '0';
+    return {
+      type: "input",
+      text: `Reducér følgende udtryk mest muligt: ${a}(${bx}x − ${by}y) − (${cx}x − ${cy}y)`,
+      answer: ans,
+      accept: [ans, ans.replace(/ /g, '')],
+      link: "https://laerebogimatematik1hhx.systime.dk/?id=199",
+      explanation: `= ${a * bx}x − ${a * by}y − ${cx}x + ${cy}y = ${ans}`
+    };
+  },
+
 ];
